@@ -1,0 +1,230 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum CallStatus {
+  COMPLETED
+  FAILED
+  BUSY
+  NO_ANSWER
+  IN_PROGRESS
+}
+
+enum AssistantStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VoiceType {
+  MALE
+  FEMALE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  PENDING_PAYMENT
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  FAILED
+  SIMULATED
+}
+
+model User {
+  id             String      @id @default(uuid())
+  phoneNumber    String      @unique
+  role           Role        @default(USER)
+  isActive       Boolean     @default(true)
+  minutesBalance Float       @default(150.0) // 👈 موجودی دقایق مکالمه با مقدار هدیه ۱۵۰ دقیقه
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  sessions       Session[]
+  assistants     Assistant[]
+  contacts       Contact[]
+  invoices       Invoice[]
+  sipSubmissions SipSubmission[] 
+}
+
+model AdminWhitelist {
+  id          String   @id @default(uuid())
+  phoneNumber String   @unique
+  note        String?
+  createdAt   DateTime @default(now())
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshToken String   @unique
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+}
+
+model CallLog {
+  id             String      @id @default(uuid())
+  dograhCallId   String      @unique
+  agentId        String?
+  agentName      String?
+  callerNumber   String?
+  receiverNumber String?
+  status         CallStatus  @default(COMPLETED)
+  durationSec    Int         @default(0)
+  recordingUrl   String?
+  transcript     Json?
+  metadata       Json?
+  startedAt      DateTime
+  endedAt        DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@index([startedAt])
+  @@index([status])
+}
+
+model Assistant {
+  id            String          @id @default(uuid())
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  greeting      String
+  prompt        String
+  voiceType     VoiceType
+  status        AssistantStatus @default(PENDING)
+  dograhAgentId String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  avatarUrl     String?        
+
+  plugins       AssistantPlugin[]
+  addons        AssistantAddon[]
+  invoices      Invoice[]
+}
+
+model AssistantPlugin {
+  id              String    @id @default(uuid())
+  assistantId     String
+  assistant       Assistant @relation(fields: [assistantId], references: [id], onDelete: Cascade)
+  pluginSlug      String    
+  encryptedConfig String  
+  isActive        Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([assistantId, pluginSlug])
+}
+
+model Contact {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phoneNumber String
+  name        String?
+  metadata    Json?     @default("{}")
+  totalCalls  Int       @default(1)
+  lastCallAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, phoneNumber])
+  @@index([phoneNumber])
+}
+
+// ۱. کاتالوگ فروشگاه افزونه‌ها
+model Addon {
+  id           String           @id @default(uuid())
+  slug         String           @unique // "woocommerce", "booking", "contacts", "pkg_200", "pkg_600"
+  title        String           
+  description  String
+  priceYearly  Decimal          @db.Decimal(12, 0)
+  icon         String           
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+
+  subscriptions AssistantAddon[]
+}
+
+// ۲. لایسنس اشتراک افزونه هر دستیار
+model AssistantAddon {
+  id          String             @id @default(uuid())
+  assistantId String
+  assistant   Assistant          @relation(fields: [assistantId], references: [id], onDelete: Cascade)
+  
+  addonSlug   String
+  addon       Addon              @relation(fields: [addonSlug], references: [slug])
+  
+  status      SubscriptionStatus @default(PENDING_PAYMENT)
+  startsAt    DateTime?
+  expiresAt   DateTime?          // تاریخ انقضای ۱ ساله
+  config      Json               @default("{}")
+  
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@unique([assistantId, addonSlug])
+}
+
+// ۳. فاکتورها و تراکنش‌های مالی (سازگار با خرید لایسنس یا خرید بسته‌های شارژ)
+model Invoice {
+  id          String        @id @default(uuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  assistantId String?       // 👈 اختیاری شد تا پکیج‌های دقایق وابسته به دستیار خاصی نباشند
+  assistant   Assistant?    @relation(fields: [assistantId], references: [id], onDelete: Cascade)
+  
+  addonSlug   String        // "woocommerce" یا "pkg_200" یا "pkg_600"
+  amount      Decimal       @db.Decimal(12, 0)
+  
+  status      InvoiceStatus @default(PENDING)
+  transId     String?       
+  factorId    String?       
+  cardNum     String?       
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+
+model SystemMetric {
+  key   String @id
+  value Int    @default(0)
+}
+
+
+model PartnerRequest {
+  id        String   @id @default(uuid())
+  name      String
+  job       String
+  phone     String
+  note      String?
+  createdAt DateTime @default(now())
+}
+
+model SipSubmission {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  sipServer   String
+  sipPassword String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
