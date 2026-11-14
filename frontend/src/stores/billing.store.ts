@@ -20,6 +20,11 @@ export const useBillingStore = defineStore('billing', () => {
     return globalSubscriptions.value.some(s => s.addonSlug === 'booking' && !s.isExpired);
   });
 
+  // 🍔 بررسی اشتراک فعال رستوران
+  const hasRestaurant = computed(() => {
+    return globalSubscriptions.value.some(s => s.addonSlug === 'restaurant' && !s.isExpired);
+  });
+
   // دریافت وضعیت اشتراک‌های تمام دستیارها جهت قفل‌گشایی سایدبار
   const fetchGlobalSubscriptions = async () => {
     loading.value = true;
@@ -36,7 +41,7 @@ export const useBillingStore = defineStore('billing', () => {
             allSubs.push(...subs);
           }
         } catch {
-          // نادیده گرفتن خطا برای یک دستیار خاص
+          // نادیده گرفتن خطا برای دستیار خاص
         }
       }
       globalSubscriptions.value = allSubs;
@@ -54,6 +59,7 @@ export const useBillingStore = defineStore('billing', () => {
     hasWooCommerce,
     hasContacts,
     hasBooking,
+    hasRestaurant, // 👈 اضافه شد
     fetchGlobalSubscriptions
   };
 });

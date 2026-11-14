@@ -1,251 +1,615 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, computed } from 'vue';
-import { ShoppingBag, Calendar, BookUser, Store, Zap, CheckCircle2, Lock, Loader2, X } from 'lucide-vue-next';
+import { 
+  SlidersHorizontal, X, Bot, Loader2, 
+  Search, CheckSquare, Square, CheckCircle2,
+  BookOpen, LayoutGrid, List
+} from 'lucide-vue-next';
 import { apiClient } from '@/api/client';
-import { useBillingStore } from '@/stores/billing.store';
-import type { Addon, Subscription, InvoiceData } from '@/types';
+import { TOOLS_CATALOG, type ToolItem } from './tools.config';
+import Skeleton from '@/components/common/Skeleton.vue';
 
-const billingStore = useBillingStore();
+interface Assistant { 
+  id: string; 
+  name: string; 
+  status?: string;
+}
 
-const addons = ref<Addon[]>([]);
-const assistants = ref<any[]>([]);
+const assistants = ref<Assistant[]>([]);
 const selectedAssistantId = ref<string>('');
-const subscriptions = ref<Subscription[]>([]);
+const assistantFilter = ref<'ALL' | 'APPROVED'>('ALL');
 const isLoading = ref<boolean>(true);
+const togglingSlug = ref<string | null>(null);
 
-// استیت‌های خرید و پرداخت
-const activeAddon = ref<Addon | null>(null);
-const invoice = ref<InvoiceData | null>(null);
-const isPurchaseModalOpen = ref<boolean>(false);
-const isSubmitting = ref<boolean>(false);
+// حالت نمایش: 'grid' (کارتی پیش‌فرض) | 'compact' (نمایش ریز)
+const viewMode = ref<'grid' | 'compact'>('grid');
 
-const getAddonIcon = (iconName: string) => {
-  if (iconName === 'ShoppingBag') return ShoppingBag;
-  if (iconName === 'Calendar') return Calendar;
-  return BookUser;
-};
+// سوییچ ۳ حالته فیلتر افزونه‌ها
+const addonFilter = ref<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
 
-// دریافت لیست کاتالوگ افزونه‌ها
-const loadMarketplace = async () => {
-  isLoading.value = true;
-  try {
-    const addonsRes = await apiClient.get('/api/v1/billing/addons');
-    addons.value = Array.isArray(addonsRes.data?.data) ? addonsRes.data.data : [];
-
-    const assistantsRes = await apiClient.get('/api/v1/assistants');
-    assistants.value = Array.isArray(assistantsRes.data?.data) ? assistantsRes.data.data : [];
-
-    if (assistants.value.length > 0) {
-      selectedAssistantId.value = assistants.value[0].id;
-    }
-  } catch (err) {
-    console.error(err);
-  } finally {
-    isLoading.value = false;
-  }
-};
-
-// دریافت وضعیت اشتراک‌های دستیار انتخاب شده
-const fetchSubscriptions = async () => {
-  if (!selectedAssistantId.value) return;
-  try {
-    const res = await apiClient.get(`/api/v1/billing/subscriptions/${selectedAssistantId.value}`);
-    subscriptions.value = Array.isArray(res.data?.data) ? res.data.data : [];
-  } catch {
-    subscriptions.value = [];
-  }
-};
-
-onMounted(async () => {
-  await loadMarketplace();
-  await fetchSubscriptions();
+// وضعیت روشن/خاموش بودن افزونه‌ها
+const addonStates = ref<Record<string, boolean>>({
+  contacts: true,
+  digikala: false,
+  khanoumi: false,
+  fidibo: false,
+  woocommerce: false,
+  booking: false,
+  restaurant: false
 });
 
-watch(selectedAssistantId, fetchSubscriptions);
+// وضعیت افزونه‌های داخلی فعال
+const addonConfigs = ref<Record<string, string[]>>({
+  digikala: [],
+  khanoumi: [],
+  fidibo: []
+});
 
-// پیدا کردن اشتراک فعال برای یک افزونه خاص
-const getSubscriptionForAddon = (slug: string) => {
-  return subscriptions.value.find(s => s.addonSlug === slug && !s.isExpired);
+// مودال تنظیمات
+const isConfigModalOpen = ref<boolean>(false);
+const activeConfigTool = ref<ToolItem | null>(null);
+const tempSelectedSubTools = ref<string[]>([]);
+const subToolSearch = ref<string>('');
+const isSavingConfig = ref<boolean>(false);
+
+const activeToolsCount = computed(() => {
+  return TOOLS_CATALOG.filter(t => !!addonStates.value[t.slug]).length;
+});
+
+const inactiveToolsCount = computed(() => {
+  return TOOLS_CATALOG.filter(t => !addonStates.value[t.slug]).length;
+});
+
+const filteredTools = computed(() => {
+  return TOOLS_CATALOG.filter(tool => {
+    const isActive = !!addonStates.value[tool.slug];
+    if (addonFilter.value === 'ACTIVE') return isActive;
+    if (addonFilter.value === 'INACTIVE') return !isActive;
+    return true;
+  });
+});
+
+const filteredSubTools = computed(() => {
+  if (!activeConfigTool.value?.subTools) return [];
+  if (!subToolSearch.value.trim()) return activeConfigTool.value.subTools;
+  const q = subToolSearch.value.trim().toLowerCase();
+  return activeConfigTool.value.subTools.filter(t => t.name.includes(q) || t.desc.includes(q));
+});
+
+const fetchData = async () => {
+  isLoading.value = true;
+  try {
+    const res = await apiClient.get('/api/v1/assistants');
+    if (res.data?.data?.length > 0) {
+      assistants.value = res.data.data;
+      selectedAssistantId.value = res.data.data[0].id;
+      await fetchAssistantAddons(res.data.data[0].id);
+    }
+  } finally { 
+    isLoading.value = false; 
+  }
 };
 
-// مرحله ۱: ایجاد فاکتور خرید
-const initiatePurchase = async (addon: Addon) => {
-  if (!selectedAssistantId.value) {
-    alert('لطفاً ابتدا یک دستیار صوتی انتخاب کنید.');
-    return;
-  }
-  activeAddon.value = addon;
-  isSubmitting.value = true;
+const fetchAssistantAddons = async (astId: string) => {
   try {
-    const res = await apiClient.post('/api/v1/billing/purchase', {
+    const res = await apiClient.get(`/api/v1/billing/subscriptions/${astId}`);
+    Object.keys(addonStates.value).forEach(k => addonStates.value[k] = false);
+    addonStates.value.contacts = true;
+
+    res.data?.data?.forEach((s: any) => {
+      if (s.status === 'ACTIVE') {
+        addonStates.value[s.addonSlug] = true;
+        if (s.config?.enabled_tools) {
+          addonConfigs.value[s.addonSlug] = s.config.enabled_tools;
+        }
+      }
+    });
+  } catch (e) {
+    console.error('Error loading subscriptions:', e);
+  }
+};
+
+const handleToggle = async (tool: ToolItem) => {
+  if (tool.isDefaultAlwaysOn || tool.isComingSoon || !selectedAssistantId.value || togglingSlug.value) return;
+
+  const current = addonStates.value[tool.slug] || false;
+  const newStatus = !current;
+  addonStates.value[tool.slug] = newStatus;
+  togglingSlug.value = tool.slug;
+
+  try {
+    await apiClient.post('/api/v1/billing/addons/toggle-free', {
       assistantId: selectedAssistantId.value,
-      addonSlug: addon.slug,
-      isMock: true
+      addonSlug: tool.slug,
+      enable: newStatus
     });
-    invoice.value = res.data?.data || null;
-    isPurchaseModalOpen.value = true;
-  } catch (err: any) {
-    alert(err.response?.data?.message || 'خطا در ایجاد فاکتور خرید.');
+
+    if (newStatus && tool.subTools && tool.subTools.length > 0) {
+      openConfigModal(tool);
+    }
+  } catch (e: any) {
+    addonStates.value[tool.slug] = current;
+    alert('خطا در تغییر وضعیت افزونه.');
   } finally {
-    isSubmitting.value = false;
+    togglingSlug.value = null;
   }
 };
 
-// مرحله ۲: شبیه‌ساز پرداخت موفق تستی
-const handleSimulatePayment = async () => {
-  if (!invoice.value?.invoiceId) return;
-  isSubmitting.value = true;
+const openConfigModal = (tool: ToolItem) => {
+  if (tool.isComingSoon) return;
+  activeConfigTool.value = tool;
+  subToolSearch.value = '';
+
+  if (tool.subTools && tool.subTools.length > 0) {
+    const saved = addonConfigs.value[tool.slug];
+    if (saved && saved.length > 0) {
+      tempSelectedSubTools.value = [...saved];
+    } else {
+      tempSelectedSubTools.value = tool.subTools.map(t => t.id);
+    }
+  } else {
+    tempSelectedSubTools.value = [];
+  }
+
+  isConfigModalOpen.value = true;
+};
+
+const toggleSubToolItem = (id: string) => {
+  const idx = tempSelectedSubTools.value.indexOf(id);
+  if (idx > -1) tempSelectedSubTools.value.splice(idx, 1);
+  else tempSelectedSubTools.value.push(id);
+};
+
+const selectAllSubTools = () => {
+  if (!activeConfigTool.value?.subTools) return;
+  tempSelectedSubTools.value = activeConfigTool.value.subTools.map(t => t.id);
+};
+
+const deselectAllSubTools = () => {
+  tempSelectedSubTools.value = [];
+};
+
+const saveSubToolsConfig = async () => {
+  if (!activeConfigTool.value || !selectedAssistantId.value) return;
+  isSavingConfig.value = true;
+
   try {
-    await apiClient.post('/api/v1/billing/simulate-success', {
-      invoiceId: invoice.value.invoiceId
+    const slug = activeConfigTool.value.slug;
+    const selected = tempSelectedSubTools.value;
+
+    await apiClient.post('/api/v1/billing/addons/configure', {
+      assistantId: selectedAssistantId.value,
+      addonSlug: slug,
+      config: { enabled_tools: selected }
     });
-    alert('پرداخت آزمایشی موفقیت‌آمیز بود! افزونه فعال شد.');
-    isPurchaseModalOpen.value = false;
-    
-    // رفرش داده‌ها و قفل‌گشایی سایدبار
-    await fetchSubscriptions();
-    await billingStore.fetchGlobalSubscriptions();
-  } catch (err: any) {
-    alert(err.response?.data?.message || 'خطا در شبیه‌سازی پرداخت.');
+
+    addonConfigs.value[slug] = selected;
+    isConfigModalOpen.value = false;
+  } catch (e) {
+    alert('خطا در ذخیره تنظیمات افزونه.');
   } finally {
-    isSubmitting.value = false;
+    isSavingConfig.value = false;
   }
 };
+
+const openArticle = () => {
+  alert('مقاله راهنما به زودی قرار خواهد گرفت.');
+};
+
+watch(selectedAssistantId, (newId) => { if (newId) fetchAssistantAddons(newId); });
+onMounted(fetchData);
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 text-right">
+  <div class="flex flex-col gap-6 text-right pb-10 max-w-6xl mx-auto">
     
-    <!-- بخش بالایی: هدر و انتخاب دستیار -->
-    <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center">
-          <Store class="w-5 h-5" />
-        </div>
+    <!-- هدر صفحه، کنترل‌های فیلتر و سوییچر نوع نمایش -->
+    <div class="flex flex-col gap-4 bg-white/80 dark:bg-slate-900/80 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      
+      <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <h2 class="text-base font-bold text-slate-800 dark:text-white">ابزارها و فروشگاه افزونه‌ها</h2>
-          <p class="text-xs text-slate-500 mt-0.5">افزایش قابلیت‌های هوش مصنوعی با فعال‌سازی افزونه‌های تخصصی</p>
+          <h2 class="text-lg font-black text-slate-800 dark:text-white">افزونه های هوش تلفنی اِمـــا</h2>
+          <p class="text-xs text-slate-400 mt-0.5">مدیریت و اتصال افزونه‌های هوشمند به خطوط تلفنی و دستیارهای صوتی شما.</p>
         </div>
-      </div>
 
-      <!-- انتخاب دستیار صوتی هدف -->
-      <div class="flex items-center gap-3 w-full md:w-auto">
-        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 flex-shrink-0">انتخاب دستیار صوتی هدف:</label>
-        <select
-          v-model="selectedAssistantId"
-          class="px-4 py-2 rounded-xl bg-silver-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-brand w-full md:w-60"
-        >
-          <option v-for="ast in assistants" :key="ast.id" :value="ast.id">{{ ast.name }}</option>
-        </select>
-      </div>
-    </div>
-
-    <!-- بدنه مارکت‌پلیس -->
-    <div v-if="isLoading" class="grid grid-cols-1 md:grid-cols-3 gap-6">
-      <div v-for="i in 3" :key="i" class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col gap-4 animate-pulse">
-        <div class="w-12 h-12 rounded-xl bg-slate-200 dark:bg-slate-800"></div>
-        <div class="h-6 bg-slate-200 dark:bg-slate-800 rounded w-2/3"></div>
-        <div class="h-12 bg-slate-200 dark:bg-slate-800 rounded"></div>
-        <div class="h-10 bg-slate-200 dark:bg-slate-800 rounded mt-4"></div>
-      </div>
-    </div>
-
-    <div v-else class="grid grid-cols-1 md:grid-cols-3 gap-6">
-      <div
-        v-for="addon in addons"
-        :key="addon.id"
-        class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-5 relative overflow-hidden"
-      >
-        <div class="flex flex-col gap-3">
-          <div class="flex items-center justify-between">
-            <div class="w-12 h-12 rounded-xl bg-brand/10 text-brand flex items-center justify-center">
-              <component :is="getAddonIcon(addon.icon)" class="w-6 h-6" />
-            </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <!-- 🌟 سوییچ ۳ حالته افزونه‌ها -->
+          <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 text-xs font-bold shadow-inner">
+            <button 
+              type="button"
+              @click="addonFilter = 'ALL'"
+              :class="addonFilter === 'ALL' ? 'bg-white dark:bg-slate-700 text-[#0a91d5] dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+              class="px-3.5 py-1.5 rounded-lg transition cursor-pointer"
+            >
+              هر دو ({{ TOOLS_CATALOG.length }})
+            </button>
             
-            <span
-              v-if="getSubscriptionForAddon(addon.slug)"
-              class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 text-[10px] font-bold flex items-center gap-1"
+            <button 
+              type="button"
+              @click="addonFilter = 'ACTIVE'"
+              :class="addonFilter === 'ACTIVE' ? 'bg-[#0a91d5] text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+              class="px-3.5 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer"
             >
-              <span>اشتراک فعال</span>
-            </span>
-            <span
-              v-else
-              class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-[10px] font-bold flex items-center gap-1"
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              فعال ({{ activeToolsCount }})
+            </button>
+
+            <button 
+              type="button"
+              @click="addonFilter = 'INACTIVE'"
+              :class="addonFilter === 'INACTIVE' ? 'bg-slate-800 dark:bg-slate-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+              class="px-3.5 py-1.5 rounded-lg transition cursor-pointer"
             >
-              <span>غیرفعال</span>
-            </span>
+              غیرفعال ({{ inactiveToolsCount }})
+            </button>
           </div>
 
-          <h3 class="font-bold text-sm text-slate-800 dark:text-white mt-1">{{ addon.title }}</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{{ addon.description }}</p>
-        </div>
-
-        <div class="flex flex-col gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div class="flex justify-between items-center text-xs">
-            <span class="text-slate-400">قیمت لایسنس سالانه:</span>
-            <span class="font-bold text-slate-800 dark:text-white">{{ addon.priceYearly.toLocaleString('fa-IR') }} تومان</span>
+          <!-- 🎛️ سوییچر حالت نمایش (کارتی پیش‌فرض / نمایش ریز) -->
+          <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 shadow-inner">
+            <button 
+              type="button"
+              @click="viewMode = 'grid'"
+              :class="viewMode === 'grid' ? 'bg-white dark:bg-slate-700 text-[#0a91d5] dark:text-white shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'"
+              class="p-1.5 rounded-lg transition cursor-pointer"
+              title="نمایش کارتی پیش‌فرض"
+            >
+              <LayoutGrid class="w-4 h-4" />
+            </button>
+            <button 
+              type="button"
+              @click="viewMode = 'compact'"
+              :class="viewMode === 'compact' ? 'bg-white dark:bg-slate-700 text-[#0a91d5] dark:text-white shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'"
+              class="p-1.5 rounded-lg transition cursor-pointer"
+              title="نمایش ریز و فشرده"
+            >
+              <List class="w-4 h-4" />
+            </button>
           </div>
-
-          <template v-if="getSubscriptionForAddon(addon.slug)">
-            <div class="p-2.5 bg-emerald-500/5 border border-emerald-500/20 text-emerald-600 rounded-xl text-[10px] text-center">
-              اعتبار تا: {{ new Date(getSubscriptionForAddon(addon.slug)!.expiresAt).toLocaleDateString('fa-IR') }}
-            </div>
-          </template>
-
-          <button
-            v-else
-            @click="initiatePurchase(addon)"
-            :disabled="isSubmitting"
-            class="w-full py-2.5 bg-brand hover:bg-brand-dark text-white rounded-xl text-xs font-bold shadow-md transition disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            <Loader2 v-if="isSubmitting" class="w-4 h-4 animate-spin" />
-            <span>خرید اشتراک سالانه</span>
-          </button>
         </div>
+      </div>
+
+      <!-- دکمه‌های انتخاب دستیار هدف -->
+      <div v-if="isLoading" class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <Skeleton width="80px" height="32px" rounded="rounded-xl" />
+        <Skeleton width="120px" height="32px" rounded="rounded-xl" />
+        <Skeleton width="120px" height="32px" rounded="rounded-xl" />
+      </div>
+
+      <div v-else-if="assistants.length > 0" class="flex items-center gap-2 overflow-x-auto pb-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <span class="text-xs font-bold text-slate-400 whitespace-nowrap pl-2">دستیار هدف:</span>
+        <button
+          v-for="ast in assistants"
+          :key="ast.id"
+          type="button"
+          @click="selectedAssistantId = ast.id"
+          :class="[
+            'px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 flex-shrink-0 cursor-pointer shadow-sm',
+            selectedAssistantId === ast.id 
+              ? 'bg-[#0a91d5] text-white shadow-[#0a91d5]/20' 
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50'
+          ]"
+        >
+          <Bot class="w-3.5 h-3.5" />
+          <span>{{ ast.name }}</span>
+          <span 
+            :class="[
+              'w-2 h-2 rounded-full', 
+              ast.status === 'APPROVED' ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-slate-400'
+            ]"
+          ></span>
+        </button>
       </div>
     </div>
 
-    <!-- مدال پیش‌فاکتور -->
-    <div v-if="isPurchaseModalOpen && invoice && activeAddon" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 relative flex flex-col gap-5">
-        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div class="flex items-center gap-2">
-            <Store class="w-5 h-5 text-brand" />
-            <h3 class="font-bold text-slate-800 dark:text-white text-base">پیش‌فاکتور خرید لایسنس</h3>
+    <!-- 💀 بخش لودینگ اسکلتی -->
+    <template v-if="isLoading">
+      <!-- لودینگ نمایش کارتی -->
+      <div v-if="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div 
+          v-for="i in 6" 
+          :key="i"
+          class="min-h-[210px] bg-white/80 dark:bg-slate-900/80 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 flex flex-col justify-between"
+        >
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex items-start gap-4 min-w-0 pr-1.5 flex-1">
+              <Skeleton width="80px" height="80px" rounded="rounded-2xl" class="flex-shrink-0" />
+              <div class="flex flex-col gap-2 flex-1 pt-1">
+                <Skeleton width="65%" height="20px" rounded="rounded-md" />
+                <Skeleton width="40%" height="14px" rounded="rounded-md" />
+                <Skeleton width="90%" height="12px" rounded="rounded-md" />
+                <Skeleton width="75%" height="12px" rounded="rounded-md" />
+              </div>
+            </div>
+            <Skeleton width="48px" height="26px" rounded="rounded-full" class="flex-shrink-0" />
           </div>
-          <button @click="isPurchaseModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1">
-            <X class="w-5 h-5" />
-          </button>
+
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80">
+            <div class="flex items-center gap-2">
+              <Skeleton width="90px" height="14px" rounded="rounded-md" />
+              <Skeleton width="90px" height="14px" rounded="rounded-md" />
+            </div>
+            <Skeleton width="95px" height="30px" rounded="rounded-xl" />
+          </div>
+        </div>
+      </div>
+
+      <!-- لودینگ نمایش ریز -->
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div 
+          v-for="i in 9" 
+          :key="i"
+          class="p-3 bg-white/80 dark:bg-slate-900/80 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3"
+        >
+          <div class="flex items-center gap-3">
+            <Skeleton width="44px" height="44px" rounded="rounded-xl" class="flex-shrink-0" />
+            <Skeleton width="110px" height="18px" rounded="rounded-md" />
+          </div>
+          <Skeleton width="48px" height="26px" rounded="rounded-full" class="flex-shrink-0" />
+        </div>
+      </div>
+    </template>
+
+    <!-- 🌟 گرید آیتم‌های افزونه -->
+    <template v-else-if="filteredTools.length > 0">
+      
+      <!-- ۱. نمایش پیش‌فرض (کارت‌های بزرگ کامل) -->
+      <div v-if="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div 
+          v-for="tool in filteredTools" 
+          :key="tool.slug" 
+          @click="openConfigModal(tool)"
+          class="min-h-[210px] bg-white/80 dark:bg-slate-900/80 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm hover:border-[#0a91d5]/60 transition flex flex-col justify-between relative overflow-hidden cursor-pointer select-none group"
+          :class="{
+            'border-[#0a91d5]/60 dark:border-[#0a91d5]/50 shadow-md shadow-[#0a91d5]/10': addonStates[tool.slug]
+          }"
+        >
+          <!-- بخش بالا: عکس بزرگ، مشخصات و سوییچ -->
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex items-start gap-4 min-w-0 pr-1.5" :class="{'opacity-50 grayscale': tool.isComingSoon}">
+              <!-- عکس ۸۰×۸۰ پیکسل -->
+              <div class="w-20 h-20 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-100 dark:border-slate-700/60 p-2.5 flex items-center justify-center flex-shrink-0 shadow-sm group-hover:scale-105 transition-transform">
+                <img :src="tool.image" :alt="tool.name" class="w-full h-full object-contain" />
+              </div>
+
+              <div class="flex flex-col gap-1 min-w-0 pt-0.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-sm sm:text-base font-black text-slate-800 dark:text-white truncate">{{ tool.name }}</h3>
+                  
+                  <!-- 🔹 برچسب آبی رنگ فعال به جای نوار کناری -->
+                  <span 
+                    v-if="addonStates[tool.slug]" 
+                    class="text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-[#0a91d5]/10 text-[#0a91d5] border border-[#0a91d5]/30 inline-flex items-center gap-1 shadow-sm"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#0a91d5]"></span>
+                    فعال
+                  </span>
+
+                  <span v-if="tool.isComingSoon" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600">به زودی</span>
+                </div>
+                <span class="text-[11px] font-bold text-[#0a91d5]">{{ tool.category }}</span>
+                <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed mt-0.5">{{ tool.shortDesc }}</p>
+              </div>
+            </div>
+
+            <!-- ⚡ سوییچ روشن/خاموش -->
+            <div class="flex-shrink-0 pt-1 pl-1" @click.stop>
+              <div dir="ltr" class="relative inline-flex items-center">
+                <button 
+                  type="button"
+                  @click.stop="handleToggle(tool)" 
+                  :disabled="tool.isDefaultAlwaysOn || tool.isComingSoon || togglingSlug === tool.slug"
+                  :class="[
+                    'relative inline-flex flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none shadow-inner',
+                    addonStates[tool.slug] ? 'bg-[#0a91d5]' : 'bg-slate-300 dark:bg-slate-700',
+                    (tool.isDefaultAlwaysOn || tool.isComingSoon) ? 'opacity-60 cursor-not-allowed' : ''
+                  ]"
+                  style="width: 48px; height: 26px; padding: 2px;"
+                >
+                  <span v-if="togglingSlug === tool.slug" class="w-full h-full flex items-center justify-center text-white">
+                    <Loader2 class="w-3.5 h-3.5 animate-spin" />
+                  </span>
+
+                  <span 
+                    v-else
+                    class="pointer-events-none inline-block rounded-full bg-white shadow-md transform transition-transform duration-200 ease-in-out"
+                    :style="{
+                      width: '22px',
+                      height: '22px',
+                      transform: addonStates[tool.slug] ? 'translateX(22px)' : 'translateX(0px)'
+                    }"
+                  ></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- بخش پایین کارت: نکات کلیدی + دکمه تنظیمات -->
+          <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 dark:border-slate-800/80 pr-1.5">
+            <div class="flex items-center gap-3 overflow-hidden text-[11px] text-slate-500 dark:text-slate-400">
+              <span v-for="(hl, idx) in tool.highlights.slice(0, 2)" :key="idx" class="flex items-center gap-1 truncate">
+                <CheckCircle2 class="w-3.5 h-3.5 text-[#0a91d5] flex-shrink-0" />
+                <span>{{ hl }}</span>
+              </span>
+            </div>
+
+            <div class="flex items-center gap-2 flex-shrink-0">
+              <button 
+                type="button"
+                @click.stop="openConfigModal(tool)"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#0a91d5]/10 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 hover:text-[#0a91d5] dark:text-slate-300 dark:hover:text-white text-xs font-bold flex items-center gap-1.5 transition border border-slate-200/80 dark:border-slate-700 cursor-pointer"
+              >
+                <SlidersHorizontal class="w-3.5 h-3.5 text-[#0a91d5]" />
+                <span>تنظیمات</span>
+                <span class="text-[10px] text-slate-400 font-normal">({{ tool.subTools?.length || 1 }} افزونه)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ۲. نمایش ریز و فشرده (کم‌ارتفاع، فقط عکس، اسم، لیبل فعال و دکمه سوییچ) -->
+      <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div 
+          v-for="tool in filteredTools" 
+          :key="tool.slug" 
+          @click="openConfigModal(tool)"
+          class="bg-white/90 dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2.5 sm:p-3 shadow-sm hover:border-[#0a91d5]/60 transition flex items-center justify-between gap-3 cursor-pointer select-none group"
+          :class="{
+            'border-[#0a91d5]/50 dark:border-[#0a91d5]/40 shadow-sm shadow-[#0a91d5]/5': addonStates[tool.slug]
+          }"
+        >
+          <!-- عکس + نام + لیبل فعال کنار هم -->
+          <div class="flex items-center gap-2.5 min-w-0" :class="{'opacity-50 grayscale': tool.isComingSoon}">
+            <!-- تصویر کوچک -->
+            <div class="w-11 h-11 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60 p-1.5 flex items-center justify-center flex-shrink-0 shadow-xs">
+              <img :src="tool.image" :alt="tool.name" class="w-full h-full object-contain" />
+            </div>
+
+            <!-- نام و برچسب فعال -->
+            <div class="flex items-center gap-2 min-w-0 flex-wrap">
+              <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-white truncate max-w-[130px] sm:max-w-[160px]">{{ tool.name }}</span>
+              
+              <!-- لیبل آبی رنگ فعال -->
+              <span 
+                v-if="addonStates[tool.slug]" 
+                class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0a91d5]/10 text-[#0a91d5] border border-[#0a91d5]/30 inline-flex items-center gap-1 flex-shrink-0 shadow-xs"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-[#0a91d5]"></span>
+                فعال
+              </span>
+
+              <span v-if="tool.isComingSoon" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 flex-shrink-0">به زودی</span>
+            </div>
+          </div>
+
+          <!-- دکمه سوییچ -->
+          <div class="flex-shrink-0" @click.stop>
+            <div dir="ltr" class="relative inline-flex items-center">
+              <button 
+                type="button"
+                @click.stop="handleToggle(tool)" 
+                :disabled="tool.isDefaultAlwaysOn || tool.isComingSoon || togglingSlug === tool.slug"
+                :class="[
+                  'relative inline-flex flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none shadow-inner',
+                  addonStates[tool.slug] ? 'bg-[#0a91d5]' : 'bg-slate-300 dark:bg-slate-700',
+                  (tool.isDefaultAlwaysOn || tool.isComingSoon) ? 'opacity-60 cursor-not-allowed' : ''
+                ]"
+                style="width: 44px; height: 24px; padding: 2px;"
+              >
+                <span v-if="togglingSlug === tool.slug" class="w-full h-full flex items-center justify-center text-white">
+                  <Loader2 class="w-3 h-3 animate-spin" />
+                </span>
+
+                <span 
+                  v-else
+                  class="pointer-events-none inline-block rounded-full bg-white shadow-md transform transition-transform duration-200 ease-in-out"
+                  :style="{
+                    width: '20px',
+                    height: '20px',
+                    transform: addonStates[tool.slug] ? 'translateX(20px)' : 'translateX(0px)'
+                  }"
+                ></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </template>
+
+    <!-- پیام خالی بودن فیلتر -->
+    <div v-else class="p-10 text-center bg-white/60 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+      <p class="text-sm font-bold text-slate-500">هیچ افزونه‌ای در این وضعیت یافت نشد.</p>
+    </div>
+
+    <!-- 🎛️ مدال تنظیمات با تم #0a91d5 -->
+    <div v-if="isConfigModalOpen && activeConfigTool" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-all" @click="isConfigModalOpen = false">
+      <div class="w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 relative flex flex-col gap-4 text-right max-h-[88vh]" @click.stop>
+        
+        <!-- هدر مدال -->
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-800 p-2 border border-slate-100 dark:border-slate-700 flex-shrink-0">
+              <img :src="activeConfigTool.image" class="w-full h-full object-contain" />
+            </div>
+            <div>
+              <h3 class="text-sm sm:text-base font-black text-slate-800 dark:text-white">تنظیمات {{ activeConfigTool.name }}</h3>
+              <p class="text-[11px] text-slate-400 mt-0.5">مدیریت رفتار و افزونه‌های فعال این افزونه در مکالمات تلفنی.</p>
+            </div>
+          </div>
+          <button @click="isConfigModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"><X class="w-5 h-5" /></button>
         </div>
 
-        <div class="flex flex-col gap-3.5 text-xs bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl">
-          <div class="flex justify-between">
-            <span class="text-slate-400">افزونه انتخابی:</span>
-            <span class="font-bold text-slate-800 dark:text-white">{{ activeAddon.title }}</span>
+        <!-- لیست زیرافزونه‌ها -->
+        <template v-if="activeConfigTool.subTools && activeConfigTool.subTools.length > 0">
+          <div class="flex items-center justify-between gap-3">
+            <div class="relative flex-1">
+              <Search class="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+              <input v-model="subToolSearch" type="text" placeholder="جستجوی افزونه..." class="w-full pr-9 pl-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs border border-transparent focus:border-[#0a91d5] focus:outline-none" />
+            </div>
+            <div class="flex items-center gap-1.5 text-xs font-bold text-[#0a91d5]">
+              <button @click="selectAllSubTools" class="px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">انتخاب همه</button>
+              <span>/</span>
+              <button @click="deselectAllSubTools" class="px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition cursor-pointer">لغو همه</button>
+            </div>
           </div>
-          <div class="flex justify-between">
-            <span class="text-slate-400">مبلغ کل فاکتور:</span>
-            <span class="font-bold text-slate-800 dark:text-white">{{ activeAddon.priceYearly.toLocaleString('fa-IR') }} تومان</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-slate-400">دستیار صوتی هدف:</span>
-            <span class="font-bold text-brand">{{ assistants.find(a => a.id === selectedAssistantId)?.name }}</span>
-          </div>
-        </div>
 
-        <div class="flex flex-col gap-2.5">
-          <button disabled class="w-full py-3 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-xl text-xs font-bold cursor-not-allowed flex items-center justify-center gap-2">
-            <span>پرداخت آنلاین با درگاه شتاب (غیرفعال)</span>
-          </button>
+          <div class="flex flex-col gap-2 overflow-y-auto pr-1 max-h-[360px]">
+            <div 
+              v-for="sub in filteredSubTools" 
+              :key="sub.id"
+              @click="toggleSubToolItem(sub.id)"
+              class="flex items-start justify-between gap-3 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition select-none"
+              :class="{'border-[#0a91d5]/40 bg-[#0a91d5]/5 dark:bg-[#0a91d5]/5': tempSelectedSubTools.includes(sub.id)}"
+            >
+              <div class="flex flex-col gap-0.5">
+                <span class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ sub.name }}</span>
+                <span class="text-[10px] font-mono text-slate-400">{{ sub.id }}</span>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{{ sub.desc }}</p>
+              </div>
 
-          <button
-            @click="handleSimulatePayment"
-            :disabled="isSubmitting"
-            class="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md transition disabled:opacity-50 flex items-center justify-center gap-2"
+              <div class="mt-0.5 text-[#0a91d5] flex-shrink-0">
+                <CheckSquare v-if="tempSelectedSubTools.includes(sub.id)" class="w-5 h-5 text-[#0a91d5]" />
+                <Square v-else class="w-5 h-5 text-slate-300 dark:text-slate-600" />
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 text-center flex flex-col items-center gap-2 my-2">
+            <CheckCircle2 class="w-8 h-8 text-[#0a91d5]" />
+            <h4 class="text-xs font-bold text-slate-800 dark:text-white">پیکربندی هوشمند و یکپارچه</h4>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed">
+              این افزونه به صورت خودکار به دستیار شما متصل است و تمامی قابلیت‌های آن در مکالمات فعال می‌باشند.
+            </p>
+          </div>
+        </template>
+
+        <!-- فوتر مدال -->
+        <div class="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3.5 mt-1">
+          <button 
+            type="button"
+            @click="openArticle"
+            class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
           >
-            <span>⚡ تست پرداخت فوری (شبیه‌ساز تست لایسنس)</span>
+            <BookOpen class="w-3.5 h-3.5 text-[#0a91d5]" />
+            <span>نمایش مقاله این افزونه</span>
           </button>
+
+          <div class="flex items-center gap-2">
+            <button @click="isConfigModalOpen = false" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-slate-600 transition cursor-pointer">انصراف</button>
+            <button 
+              @click="saveSubToolsConfig" 
+              :disabled="isSavingConfig" 
+              class="px-5 py-2.5 rounded-xl bg-[#0a91d5] hover:bg-[#087db8] text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-[#0a91d5]/20 transition cursor-pointer"
+            >
+              <Loader2 v-if="isSavingConfig" class="w-3.5 h-3.5 animate-spin" />
+              <span>ذخیره و اعمال</span>
+            </button>
+          </div>
         </div>
+
       </div>
     </div>
 

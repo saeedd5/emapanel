@@ -44,6 +44,23 @@ interface Pagination {
   totalPages: number;
 }
 
+// 🌟 تابع کمکی طلایی: تبدیل تمام فرمت‌ها به استاندارد YYYY/MM/DD با اعداد انگلیسی
+const normalizeShamsiDate = (dateStr: string): string => {
+  if (!dateStr) return '';
+  // تبدیل اعداد فارسی به انگلیسی
+  let en = dateStr.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d).toString());
+  // تبدیل خط تیره به اسلش
+  en = en.replace(/-/g, '/').trim();
+  const parts = en.split('/');
+  if (parts.length === 3) {
+    const y = parts[0];
+    const m = parts[1].padStart(2, '0');
+    const d = parts[2].padStart(2, '0');
+    return `${y}/${m}/${d}`;
+  }
+  return en;
+};
+
 // استیت‌های عمومی
 const userAssistants = ref<AssistantOption[]>([]);
 const selectedAssistantId = ref<string>('');
@@ -100,7 +117,7 @@ const fetchUserAssistants = async () => {
   }
 };
 
-// ۲. واکشی تنظیمات ساعت کاری و لایسنس دستیار انتخاب‌شده (باکس ۱ و ۲)
+// ۲. واکشی تنظیمات ساعت کاری و لایسنس
 const fetchAssistantConfig = async () => {
   if (!selectedAssistantId.value) return;
   try {
@@ -127,13 +144,16 @@ const fetchAppointments = async (page = 1) => {
   if (!selectedAssistantId.value) return;
   isLoading.value = true;
   try {
+    // 💡 ارسال تاریخ استاندارد با فرمت نرمال به بک‌اند
+    const cleanDateParam = selectedDateFilter.value ? normalizeShamsiDate(selectedDateFilter.value) : undefined;
+
     const res = await apiClient.get(`/api/v1/booking/assistant/${selectedAssistantId.value}`, {
       params: {
         page,
         limit: pagination.value.limit,
         search: search.value || undefined,
         status: statusFilter.value || undefined,
-        date: selectedDateFilter.value || undefined
+        date: cleanDateParam
       }
     });
 
@@ -164,13 +184,11 @@ onMounted(async () => {
   await loadAllData();
 });
 
-// تغییر دستیار انتخاب شده
 watch(selectedAssistantId, async () => {
   selectedDateFilter.value = '';
   await loadAllData();
 });
 
-// سرچ و فیلترها
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 watch(search, () => {
   if (debounceTimer) clearTimeout(debounceTimer);
@@ -183,7 +201,7 @@ watch([statusFilter, selectedDateFilter], () => {
   fetchAppointments(1);
 });
 
-// ذخیره کانفیگ ساعت کاری (باکس ۲)
+// ذخیره کانفیگ ساعت کاری
 const handleSaveConfig = async () => {
   if (!selectedAssistantId.value) return;
   isSavingConfig.value = true;
@@ -197,7 +215,6 @@ const handleSaveConfig = async () => {
   }
 };
 
-// افزودن اسلات تایم جدید
 const addTimeSlot = () => {
   const slot = newSlotInput.value.trim();
   if (slot && !bookingConfig.value.defaultSlots.includes(slot)) {
@@ -207,12 +224,10 @@ const addTimeSlot = () => {
   }
 };
 
-// حذف اسلات تایم
 const removeTimeSlot = (index: number) => {
   bookingConfig.value.defaultSlots.splice(index, 1);
 };
 
-// تغییر روزهای کاری
 const toggleWorkingDay = (day: string) => {
   const idx = bookingConfig.value.workingDays.indexOf(day);
   if (idx > -1) {
@@ -222,7 +237,6 @@ const toggleWorkingDay = (day: string) => {
   }
 };
 
-// تغییر وضعیت نوبت
 const handleStatusChange = async (appointment: Appointment, newStatus: string) => {
   try {
     await apiClient.patch(`/api/v1/booking/appointments/${appointment.id}/status`, { status: newStatus });
@@ -232,7 +246,6 @@ const handleStatusChange = async (appointment: Appointment, newStatus: string) =
   }
 };
 
-// حذف نوبت
 const handleDelete = async (appointment: Appointment) => {
   if (!confirm(`آیا از حذف نوبت «${appointment.customerName}» مطمئن هستید؟`)) return;
   try {
@@ -244,7 +257,6 @@ const handleDelete = async (appointment: Appointment) => {
   }
 };
 
-// ثبت دستی نوبت
 const handleCreateBooking = async () => {
   if (!newBooking.value.date || !newBooking.value.time) {
     alert('لطفاً تاریخ و ساعت نوبت را وارد کنید.');
@@ -255,6 +267,7 @@ const handleCreateBooking = async () => {
   try {
     await apiClient.post('/api/v1/booking/appointments', {
       ...newBooking.value,
+      date: normalizeShamsiDate(newBooking.value.date),
       assistantId: selectedAssistantId.value
     });
     alert('نوبت جدید با موفقیت ثبت شد.');
@@ -275,23 +288,33 @@ const handleCreateBooking = async () => {
   }
 };
 
-// ساخت تقویم شمسی ۳۰ روزه تعاملی
-// ساخت تقویم شمسی ۳۰ روزه استاندارد
+// 🌟 ۳. ساخت تقویم شمسی ۳۰ روزه استاندارد با پدینگ دو رقمی
 const calendarDays = computed(() => {
   const days = [];
   const today = new Date();
+
+  // فرمت‌دهنده استاندارد با تضمین ماه و روز ۲ رقمی (2-digit)
+  const dFormatter = new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+
   for (let i = -2; i < 28; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() + i);
     
-    // فرمت لاتین عددی برای تطابق با دیتابیس (مثال: 1405/6/12)
-    const dateStr = d.toLocaleDateString('fa-IR-u-nu-latn');
+    // تاریخ استاندارد مانند 1403/07/05
+    const dateStr = normalizeShamsiDate(dFormatter.format(d));
     const dayName = d.toLocaleDateString('fa-IR', { weekday: 'short' });
     const dayNum = d.toLocaleDateString('fa-IR-u-nu-latn', { day: 'numeric' });
     const isToday = i === 0;
     
-    // تعداد نوبت‌های این روز در جدول
-    const count = appointments.value.filter(a => a.date && (a.date === dateStr || a.date.includes(dayNum))).length;
+    // مقایسه دقیق با استفاده از تاریخ نرمال‌شده
+    const count = appointments.value.filter(a => {
+      if (!a.date) return false;
+      return normalizeShamsiDate(a.date) === dateStr;
+    }).length;
 
     days.push({
       fullDate: dateStr,
@@ -304,7 +327,6 @@ const calendarDays = computed(() => {
   return days;
 });
 
-// توابع کمکی برای تمیز کردن تگ‌های تمپلیت
 const getDayCardClass = (day: any) => {
   if (selectedDateFilter.value === day.fullDate) {
     return 'bg-purple-600 text-white border-purple-600 shadow-md scale-105';
@@ -319,12 +341,6 @@ const getWeekdayBtnClass = (day: string) => {
   return bookingConfig.value.workingDays.includes(day)
     ? 'bg-purple-600 text-white shadow-sm'
     : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700';
-};
-
-const getAssistantTabClass = (astId: string) => {
-  return selectedAssistantId.value === astId
-    ? 'bg-purple-600 text-white shadow-md'
-    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-purple-950/30';
 };
 
 const getStatusBadge = (status: string) => {
@@ -405,7 +421,7 @@ const getStatusBadge = (status: string) => {
 
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 flex flex-col gap-1.5 text-xs">
             <div class="flex items-center justify-between text-slate-500">
-              <span>شناسه دگراه:</span>
+              <span>شناسه :</span>
               <span class="font-mono font-bold text-slate-700 dark:text-slate-200">{{ currentAssistant?.dograhAgentId || '-' }}</span>
             </div>
             <div class="flex items-center justify-between text-slate-500">
@@ -441,7 +457,7 @@ const getStatusBadge = (status: string) => {
             <Settings class="w-4 h-4 text-purple-500" />
             <h3 class="text-xs font-bold text-slate-800 dark:text-white">۲. تنظیم روزها و ساعت‌های کاری خالی (Availability)</h3>
           </div>
-          <span class="text-[10px] text-slate-400">هوش مصنوعی بر این اساس نوبت خالی می‌دهد</span>
+          <span class="text-[10px] text-slate-400">هوش تلفنی بر این اساس نوبت خالی می‌دهد</span>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">

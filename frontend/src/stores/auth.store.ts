@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import type { User } from '@/types';
+import type { User as BaseUser } from '@/types';
 import { authApi } from '@/api/auth.api';
+
+// 🌟 گسترش تایپ کاربر با اضافه کردن فیلدهای نام و حافظه مکالمه
+export type User = BaseUser & {
+  name?: string;
+  metadata?: any;
+};
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(

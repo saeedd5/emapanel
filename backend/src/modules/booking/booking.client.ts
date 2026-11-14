@@ -1,4 +1,6 @@
+//emapanel/backend/src/modules/booking/booking.client.ts
 import axios from 'axios';
+import { prisma } from '../../utils/prisma';
 
 export interface AppointmentRecord {
   id: string;
@@ -24,11 +26,26 @@ export class PocketBaseAdminClient {
     });
   }
 
-  // ۱. دریافت نوبت‌های مربوط به دستیارهای کاربر
+  // ۱. دریافت نوبت‌های مربوط به دستیارهای کاربر با پشتیبانی همزمان از UUID و DograhAgentId
   async listAppointments(assistantIds: string[], page = 1, limit = 15, search?: string) {
     try {
-      // ساخت شرط فیلتر برای استخراج نوبت‌های فقط همین دستیارها
-      const idFilters = assistantIds.map(id => `assistant_id="${id}"`).join(' || ');
+      if (!assistantIds || assistantIds.length === 0) {
+        return { items: [], total: 0, page: 1, totalPages: 1 };
+      }
+
+      // 🧠 لود شناسه دگراه متناظر برای مچ شدن دقیق در پاکت‌بیس
+      const assistants = await prisma.assistant.findMany({
+        where: { id: { in: assistantIds } },
+        select: { id: true, dograhAgentId: true }
+      });
+
+      const allValidIds = new Set<string>();
+      for (const a of assistants) {
+        if (a.id) allValidIds.add(a.id);
+        if (a.dograhAgentId) allValidIds.add(a.dograhAgentId);
+      }
+
+      const idFilters = Array.from(allValidIds).map(id => `assistant_id="${id}"`).join(' || ');
       let filterQuery = `(${idFilters})`;
 
       if (search && search.trim() !== '') {
@@ -41,7 +58,7 @@ export class PocketBaseAdminClient {
           page,
           perPage: limit,
           sort: '-created',
-          filter: assistantIds.length > 0 ? filterQuery : 'id=""',
+          filter: filterQuery,
         },
       });
 
@@ -72,7 +89,7 @@ export class PocketBaseAdminClient {
       customer_name: data.customerName,
       customer_phone: data.customerPhone,
       service_name: data.serviceName || 'مشاوره و خدمات',
-      date: data.date,
+      date: data.date.replace(/-/g, '/'),
       time: data.time,
       status: 'confirmed',
       notes: data.notes || '',

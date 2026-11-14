@@ -1,3 +1,5 @@
+//backend/src/modules/booking/booking.routes.ts
+
 import { Router } from 'express';
 import { BookingController } from './booking.controller';
 import { authenticateJwt } from '../../middlewares/auth.middleware';

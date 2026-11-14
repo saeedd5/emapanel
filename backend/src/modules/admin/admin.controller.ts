@@ -1,3 +1,4 @@
+//emapanel/backend/src/modules/admin/admin.controller.ts
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AdminService } from './admin.service';

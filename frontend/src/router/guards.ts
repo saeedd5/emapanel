@@ -1,3 +1,4 @@
+//emapanel/frontend/src/router/guards.ts
 import type { NavigationGuardNext, RouteLocationNormalized } from 'vue-router';
 import { useAuthStore } from '@/stores/auth.store';
 

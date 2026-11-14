@@ -1,5 +1,5 @@
+//emapanel/integrations/src/booking/booking.client.ts
 import axios from 'axios';
-
 export interface BookingData {
   assistantId: string;
   customerName: string;

@@ -1,3 +1,4 @@
+//emapanel/backend/src/modules/auth/auth.controller.ts
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
@@ -42,6 +43,37 @@ export class AuthController {
     }
   }
 
+
+
+
+
+
+
+  // 🌟 ۱. متد خواندن پروفایل و دیتای تماس‌ها (حل خطای ۴۰۴ موقع رفرش)
+  async getProfile(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user!.userId;
+      const result = await authService.getProfile(userId);
+      return res.status(200).json({ success: true, data: result });
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
+  // 🌟 ۲. متد ذخیره و ویرایش نام پروفایل
+  async updateProfile(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user!.userId;
+      const result = await authService.updateProfile(userId, req.body);
+      return res.status(200).json({ success: true, data: result });
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
+
+
+
   async logout(req: Request, res: Response, next: NextFunction) {
     try {
       const { refreshToken } = req.body;
@@ -53,4 +85,16 @@ export class AuthController {
       next(error);
     }
   }
+
+
+
+
+
+
+
+
 }
+
+
+
+

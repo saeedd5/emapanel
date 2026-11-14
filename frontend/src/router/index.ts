@@ -1,3 +1,4 @@
+//emapanel/frontend/src/router/index.ts
 import { createRouter, createWebHistory } from 'vue-router';
 import { authGuard } from './guards';
 
@@ -11,8 +12,8 @@ import MarketplaceView from '@/views/MarketplaceView.vue';
 import WooCommerceConfigView from '@/views/WooCommerceConfigView.vue';
 import ContactsView from '@/views/ContactsView.vue';
 import BookingView from '@/views/BookingView.vue';
+import RestaurantView from '@/views/RestaurantView.vue'; // 👈 اضافه شد
 import AppLayout from '@/components/layout/AppLayout.vue';
-
 // @ts-ignore
 import EmaChatApp from '@/app/home.vue';
 
@@ -25,14 +26,12 @@ const router = createRouter({
       component: LoginView,
       meta: { requiresAuth: false }
     },
-    // ۱. مسیر اختصاصی فرانت هوش مصنوعی چت
     {
       path: '/app',
       name: 'ema-chat-app',
       component: EmaChatApp,
       meta: { requiresAuth: false }
     },
-    // ۲. مسیرهای پنل مدیریت
     {
       path: '/',
       component: AppLayout,
@@ -79,10 +78,21 @@ const router = createRouter({
           component: BookingView
         },
         {
+          path: 'restaurant', // 👈 روت جدید رستوران
+          name: 'restaurant',
+          component: RestaurantView
+        },
+        {
           path: 'admin',
           name: 'admin',
           component: AdminView,
           meta: { requiresAdmin: true }
+        },
+        {
+          path: '/support',
+          name: 'Support',
+          component: () => import('@/views/SupportView.vue'),
+          meta: { requiresAuth: true }
         }
       ]
     },

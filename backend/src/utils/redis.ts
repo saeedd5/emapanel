@@ -1,3 +1,4 @@
+//emapanel/backend/src/utils/redis.ts
 import Redis from 'ioredis';
 import { ENV } from '../config/env';
 

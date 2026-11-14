@@ -1,3 +1,4 @@
+//emapanel/backend/src/modules/monitoring/monitoring.service.ts
 import { prisma } from '../../utils/prisma';
 
 export class MonitoringService {

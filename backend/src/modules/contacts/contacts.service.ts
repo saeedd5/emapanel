@@ -1,9 +1,10 @@
+//emapanel/backend/src/modules/contacts/contacts.service.ts
 import { prisma } from '../../utils/prisma';
+import { ContactType } from '@prisma/client';
 
-// نرمال‌ساز پیشرفته شماره‌های ایران به صورت درون‌برنامه‌ای (بدون نیاز به فایل خارجی)
 function normalizePhoneNumber(phone: string): string {
   if (!phone) return '';
-  let cleaned = phone.replace(/\D/g, ''); // فقط نگه داشتن اعداد
+  let cleaned = phone.replace(/\D/g, '');
   if (cleaned.startsWith('98')) {
     cleaned = '0' + cleaned.substring(2);
   }
@@ -13,51 +14,43 @@ function normalizePhoneNumber(phone: string): string {
   return cleaned;
 }
 
+export interface CreateContactDTO {
+  phoneNumber: string;
+  name?: string;
+  contactType?: ContactType;
+  businessType?: string;
+  businessName?: string;
+  address?: string;
+  googleMapUrl?: string;
+  nationalId?: string;
+  fileNumber?: string;
+  metadata?: any;
+}
+
 export class ContactsService {
-  // ۱. دریافت لیست مخاطبین با فیلتر لایسنس افزونه مخاطبین
+
+  /**
+   * ۱. دریافت لیست مخاطبین با جستجوی جامع و صفحه‌بندی (کاملاً رایگان و پیش‌فرض)
+   */
   async getContacts(userId: string, query: { page?: number; limit?: number; search?: string }) {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 15;
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.max(1, Number(query.limit) || 15);
     const skip = (page - 1) * limit;
 
-    // الف) استخراج دستیارهای کاربر
-    const userAssistants = await prisma.assistant.findMany({
-      where: { userId },
-      select: { id: true }
-    });
-
-    const assistantIds = userAssistants.map(a => a.id);
-
-    // ب) بررسی لایسنس فعال مخاطبین
-    const activeAddon = await prisma.assistantAddon.findFirst({
-      where: {
-        assistantId: { in: assistantIds },
-        addonSlug: 'contacts',
-        status: 'ACTIVE',
-        expiresAt: { gte: new Date() }
-      }
-    });
-
-    if (!activeAddon) {
-      return {
-        items: [],
-        pagination: { page, limit, total: 0, totalPages: 1 },
-        hasLicense: false
-      };
-    }
-
-    // ج) ساخت شرط فیلتر برای سرچ شماره یا نام مخاطب
     const where: any = { userId };
 
     if (query.search && query.search.trim() !== '') {
-      const searchStr = query.search.trim();
+      const s = query.search.trim();
       where.OR = [
-        { name: { contains: searchStr, mode: 'insensitive' } },
-        { phoneNumber: { contains: searchStr, mode: 'insensitive' } }
+        { name: { contains: s, mode: 'insensitive' } },
+        { phoneNumber: { contains: s, mode: 'insensitive' } },
+        { businessName: { contains: s, mode: 'insensitive' } },
+        { businessType: { contains: s, mode: 'insensitive' } },
+        { fileNumber: { contains: s, mode: 'insensitive' } },
+        { nationalId: { contains: s, mode: 'insensitive' } }
       ];
     }
 
-    // د) گرفتن مخاطبین از دیتابیس محلی
     const [items, total] = await Promise.all([
       prisma.contact.findMany({
         where,
@@ -76,14 +69,20 @@ export class ContactsService {
         total,
         totalPages: Math.ceil(total / limit) || 1
       },
-      hasLicense: true
+      hasLicense: true // قابلیت مخاطبین برای تمام کاربران سیستم فعال است
     };
   }
 
-  // ۲. افزودن دستی مخاطب جدید یا آپدیت در صورت وجود شماره
-  async createContact(userId: string, data: { name: string; phoneNumber: string; metadata?: any }) {
+  /**
+   * ۲. افزودن یا بروزرسانی دستی مخاطب همراه با تمامی فیلدهای جدید
+   */
+  async createContact(userId: string, data: CreateContactDTO) {
+    if (!data.phoneNumber) {
+      throw new Error('شماره تلفن الزامی است.');
+    }
+
     const normalizedPhone = normalizePhoneNumber(data.phoneNumber);
-    
+
     return prisma.contact.upsert({
       where: {
         userId_phoneNumber: {
@@ -93,22 +92,69 @@ export class ContactsService {
       },
       update: {
         name: data.name,
+        contactType: data.contactType || 'CUSTOMER',
+        businessType: data.businessType,
+        businessName: data.businessName,
+        address: data.address,
+        googleMapUrl: data.googleMapUrl,
+        nationalId: data.nationalId,
+        fileNumber: data.fileNumber,
         metadata: data.metadata || {}
       },
       create: {
         userId,
         phoneNumber: normalizedPhone,
         name: data.name,
+        contactType: data.contactType || 'CUSTOMER',
+        businessType: data.businessType,
+        businessName: data.businessName,
+        address: data.address,
+        googleMapUrl: data.googleMapUrl,
+        nationalId: data.nationalId,
+        fileNumber: data.fileNumber,
         metadata: data.metadata || {},
         totalCalls: 1
       }
     });
   }
 
-  // ۳. حذف فیزیکی مخاطب
-  async deleteContact(userId: string, id: string) {
-    return prisma.contact.delete({
+  /**
+   * ۳. ویرایش مشخصات مخاطب موجود
+   */
+  async updateContact(userId: string, id: string, data: Partial<CreateContactDTO>) {
+    const existing = await prisma.contact.findFirst({
       where: { id, userId }
+    });
+
+    if (!existing) {
+      throw new Error('مخاطب یافت نشد یا دسترسی غیرمجاز است.');
+    }
+
+    const updateData: any = { ...data };
+    if (data.phoneNumber) {
+      updateData.phoneNumber = normalizePhoneNumber(data.phoneNumber);
+    }
+
+    return prisma.contact.update({
+      where: { id },
+      data: updateData
+    });
+  }
+
+  /**
+   * ۴. حذف مخاطب
+   */
+  async deleteContact(userId: string, id: string) {
+    const existing = await prisma.contact.findFirst({
+      where: { id, userId }
+    });
+
+    if (!existing) {
+      throw new Error('مخاطب یافت نشد یا دسترسی غیرمجاز است.');
+    }
+
+    return prisma.contact.delete({
+      where: { id }
     });
   }
 }

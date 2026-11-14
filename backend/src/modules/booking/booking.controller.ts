@@ -1,3 +1,5 @@
+//backend/src/modules/booking/booking.controller.ts
+
 import { Request, Response, NextFunction } from 'express';
 import { BookingService } from './booking.service';
 

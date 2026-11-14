@@ -6,8 +6,8 @@ set -e
 echo "📦 شروع فرآیند دپلوی فرانت‌اند روی دامنه panel.emait.ir..."
 
 # ۱. نصب پکیج‌ها (در صورت نیاز)
-echo "Step 1: Installing dependencies..."
-npm install
+# echo "Step 1: Installing dependencies..."
+# npm install
 
 # ۲. بیلد پروداکشن پروژه (تولید فایل‌های نهایی در پوشه dist)
 echo "Step 2: Building the project..."
@@ -29,3 +29,5 @@ sudo nginx -t
 sudo systemctl reload nginx
 
 echo "🚀 دپلوی با موفقیت انجام شد! پروژه روی آدرس http://panel.emait.ir در دسترس است."
+
+

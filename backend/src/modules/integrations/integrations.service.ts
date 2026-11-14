@@ -1,3 +1,4 @@
+//backend/src/modules/integrations/integrations.service.ts
 import { prisma } from '../../utils/prisma';
 import { encrypt, decrypt } from '../../utils/crypto';
 import { WooCommerceClient, WooConfig } from './woocommerce.client';
@@ -40,15 +41,24 @@ export class IntegrationsService {
       },
     });
 
-    // 🚀 تریگر دگراه: ارکستراتور را صدا می‌زنیم تا ابزار ووکامرس و دستورالعمل جدید را در دگراه ثبت کند.
+  // 🚀 تریگر داگراه: کامپایل و ثبت قطعی در پلتفرم داگراه
     try {
       await this.assistantsService.compileAndPublishWorkflow(assistantId);
       console.log(`✅ [DOGRAH SYNC] دستیار ${assistantId} پس از فعال‌سازی ووکامرس با موفقیت بروزرسانی شد.`);
     } catch (compileError: any) {
-      console.error('⚠️ [DOGRAH SYNC ERROR] خطای بروزرسانی دستیار در دگراه:', compileError.message);
+      console.error('❌ [DOGRAH SYNC FAILED]:', compileError.message);
+
+      // رول‌بک دیتابیس در صورت خطای داگراه تا وضعیت‌ها متناقض نشوند
+      await prisma.assistantPlugin.update({
+        where: { assistantId_pluginSlug: { assistantId, pluginSlug: 'woocommerce' } },
+        data: { isActive: false },
+      });
+
+      throw new Error(`اتصال به سایت انجام شد اما ثبت ابزار در داگراه ناموفق بود: ${compileError.message}`);
     }
 
     return pluginResult;
+
   }
 
   async getAssistantPlugins(userId: string, assistantId: string) {
@@ -77,11 +87,13 @@ export class IntegrationsService {
     });
 
     // 🚀 تریگر دگراه: ارکستراتور را صدا می‌زنیم تا ابزار ووکامرس حذف شده و دستیار به حالت ساده و بدون ابزار ووکامرس کامپایل شود.
-    try {
+ // 🚀 تریگر داگراه جهت ری‌کامپایل
+ try {
       await this.assistantsService.compileAndPublishWorkflow(assistantId);
       console.log(`✅ [DOGRAH SYNC] افزونه ووکامرس دستیار ${assistantId} غیرفعال شد و دستیار در دگراه ری‌کامپایل گردید.`);
     } catch (compileError: any) {
-      console.error('⚠️ [DOGRAH SYNC ERROR] خطای ری‌کامپایل دستیار در دگراه:', compileError.message);
+      console.error('⚠️ [DOGRAH SYNC ERROR]:', compileError.message);
+      throw new Error(`خطا در ری‌کامپایل دستیار در داگراه: ${compileError.message}`);
     }
 
     return { message: 'افزونه ووکامرس با موفقیت غیرفعال شد.' };

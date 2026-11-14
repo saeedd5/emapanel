@@ -205,7 +205,7 @@ const parseTranscript = (transcript: any): TranscriptMessage[] => {
         </div>
         <div>
           <h2 class="text-sm font-bold text-slate-800 dark:text-white">گزارشات تماس‌های اختصاصی شما</h2>
-          <p class="text-[11px] text-slate-500 mt-0.5">مشاهده لاگ مکالمات، متن پیاده‌سازی شده هوش مصنوعی و صوت تماس‌های ضبط‌شده</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">مشاهده لاگ مکالمات، متن پیاده‌سازی شده دستیار و صوت تماس‌های ضبط‌شده</p>
         </div>
       </div>
 
@@ -432,7 +432,7 @@ const parseTranscript = (transcript: any): TranscriptMessage[] => {
                 <div class="flex items-center gap-1.5 font-bold mb-1 text-[11px] opacity-75">
                   <Bot v-if="msg.role === 'agent'" class="w-3.5 h-3.5 text-brand" />
                   <User v-else-if="msg.role === 'user'" class="w-3.5 h-3.5 text-slate-500" />
-                  <span>{{ msg.role === 'agent' ? (selectedCall.agentName || 'دستیار هوش مصنوعی') : (msg.role === 'user' ? 'مشتری' : 'سیستم') }}</span>
+                  <span>{{ msg.role === 'agent' ? (selectedCall.agentName || 'دستیار دستیار') : (msg.role === 'user' ? 'مشتری' : 'سیستم') }}</span>
                 </div>
                 <p class="whitespace-pre-wrap">{{ msg.message }}</p>
               </div>

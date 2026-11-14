@@ -139,8 +139,8 @@ const handleCreate = async () => {
           <Users class="w-5 h-5" />
         </div>
         <div>
-          <h2 class="text-sm font-bold text-slate-800 dark:text-white">دفترچه تلفن هوشمند (CRM)</h2>
-          <p class="text-[11px] text-slate-500 mt-0.5">لیست مخاطبینی که حین مکالمه صوتی توسط هوش مصنوعی شناسایی و ذخیره شده‌اند</p>
+          <h2 class="text-sm font-bold text-slate-800 dark:text-white">دفترچه تلفن</h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">لیست مخاطبینی که حین مکالمه صوتی توسط هوش تلفنی شناسایی و ذخیره شده‌اند</p>
         </div>
       </div>
 
@@ -218,7 +218,7 @@ const handleCreate = async () => {
             <tbody v-else-if="!contacts || contacts.length === 0" class="divide-y divide-slate-100 dark:divide-slate-800/60">
               <tr>
                 <td colspan="6" class="p-10 text-center text-slate-400 font-medium">
-                  هیچ مخاطبی در دفترچه تلفن شما یافت نشد. تماس‌های ورودی هوش مصنوعی به صورت خودکار مخاطبین را ذخیره می‌کنند.
+                  هیچ مخاطبی در دفترچه تلفن شما یافت نشد. تماس‌های ورودی هوش تلفنی به صورت خودکار مخاطبین را ذخیره می‌کنند.
                 </td>
               </tr>
             </tbody>

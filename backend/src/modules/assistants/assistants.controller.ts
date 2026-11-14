@@ -1,3 +1,4 @@
+//backend/src/modules/assistants/assistants.controller.ts
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AssistantsService } from './assistants.service';
@@ -81,4 +82,62 @@ export class AssistantsController {
       return res.status(200).json({ success: true, message: 'درخواست رد شد.', data: result });
     } catch (error) { next(error); }
   }
+
+
+
+
+// 📂 آپلود و ثبت سند در پایگاه دانش
+  uploadDocument = async (req: Request, res: Response) => {
+    try {
+      // پشتیبانی از هر دو فرمت توکن (userId یا id)
+      const userId = (req as any).user?.userId || (req as any).user?.id;
+      const { id } = req.params;
+      const file = req.file;
+      const retrievalMode = (req.body.retrievalMode === 'chunked' ? 'chunked' : 'full_document') as any;
+
+      if (!file) {
+        return res.status(400).json({ status: 'error', message: 'هیچ فایلی ارسال نشده است.' });
+      }
+
+      // ساخت نمونه مستقیم از سرویس بدون وابستگی به this (ضد خطای undefined)
+      const service = new AssistantsService();
+      const result = await service.uploadAssistantDocument(userId, id, file, retrievalMode);
+
+      return res.status(200).json({
+        status: 'success',
+        data: result,
+        message: 'سند با موفقیت در پایگاه دانش دستیار ثبت شد.'
+      });
+    } catch (error: any) {
+      console.error('❌ [DOCUMENT UPLOAD ERROR]:', error.message);
+      return res.status(400).json({ status: 'error', message: error.message });
+    }
+  };
+
+  // 🗑️ حذف سند پایگاه دانش
+  deleteDocument = async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).user?.userId || (req as any).user?.id;
+      const { id } = req.params;
+
+      const service = new AssistantsService();
+      const result = await service.deleteAssistantDocument(userId, id);
+
+      return res.status(200).json({
+        status: 'success',
+        data: result,
+        message: 'فایل با موفقیت حذف شد.'
+      });
+    } catch (error: any) {
+      console.error('❌ [DOCUMENT DELETE ERROR]:', error.message);
+      return res.status(400).json({ status: 'error', message: error.message });
+    }
+  };
+
+
 }
+
+
+
+
+

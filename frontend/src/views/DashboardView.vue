@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { 
-  PhoneCall, Clock, CheckCircle2, Bot, BatteryCharging, 
-  ShoppingBag, BookUser, Calendar, RefreshCw, 
-  Sparkles, Radio, Plus, ArrowLeft, Phone, X, Download, 
-  Send, Briefcase, FileText, AlertCircle, Loader2 
+  PhoneCall, CheckCircle2, Bot, BatteryCharging, 
+  RefreshCw, Sparkles, Radio, Plus, ArrowLeft, X, Download, 
+  Send, Loader2, Layers, ExternalLink
 } from 'lucide-vue-next';
 import { apiClient } from '@/api/client';
 import { useAuthStore } from '@/stores/auth.store';
@@ -33,6 +32,8 @@ const stats = ref<DashboardStats>({
   successRate: '0%',
   minutesBalance: 150.0
 });
+
+const assistantsList = ref<any[]>([]);
 const assistantCount = ref<number>(0);
 const minutesBalance = ref<number>(150);
 
@@ -44,11 +45,51 @@ const partnerJob = ref<string>('');
 const partnerPhone = ref<string>('');
 const partnerNote = ref<string>('');
 
+// محاسبه درصد شارژ باقیمانده
 const quotaPercentage = computed(() => {
   const current = minutesBalance.value;
   if (current <= 0) return 0;
   if (current >= 150) return 100;
   return Math.round((current / 150) * 100);
+});
+
+// انتخاب دستیار اول کاربر جهت نمایش در باکس اختصاصی
+const activeAssistant = computed(() => {
+  return assistantsList.value[0] || null;
+});
+
+// 🌟 استخراج افزونه‌های فعال دستیار همراه با عکس و نام
+const activeAssistantAddons = computed(() => {
+  if (!activeAssistant.value) return [];
+
+  const toolsMap: Record<string, { name: string; image: string }> = {
+    contacts: { name: 'دفترچه تلفن و CRM', image: '/img/logo-512.png' },
+    digikala: { name: 'دستیار دیجی‌کالا', image: '/img/digikala.webp' },
+    khanoumi: { name: 'مشاور زیبایی خانومی', image: '/img/khnumi.jpg' },
+    fidibo: { name: 'کتابخانه فیدیبو', image: '/img/fidibo.webp' },
+    woocommerce: { name: 'فروشگاه ووکامرس', image: '/img/woo.png' },
+    booking: { name: 'نوبت‌دهی هوشمند', image: '/img/booking.png' },
+    restaurant: { name: 'منو و سفارش رستوران', image: '/img/restaurant.png' }
+  };
+
+  // مخاطبین همیشه فعال است
+  const activeList: Array<{ slug: string; name: string; image: string }> = [
+    { slug: 'contacts', ...toolsMap.contacts }
+  ];
+
+  activeAssistant.value.addons?.forEach((ad: any) => {
+    if (ad.status === 'ACTIVE' && toolsMap[ad.addonSlug] && ad.addonSlug !== 'contacts') {
+      activeList.push({ slug: ad.addonSlug, ...toolsMap[ad.addonSlug] });
+    }
+  });
+
+  if (activeAssistant.value.plugins?.some((p: any) => p.pluginSlug === 'woocommerce' && p.isActive)) {
+    if (!activeList.some(a => a.slug === 'woocommerce')) {
+      activeList.push({ slug: 'woocommerce', ...toolsMap.woocommerce });
+    }
+  }
+
+  return activeList;
 });
 
 const fetchDashboardData = async () => {
@@ -68,7 +109,10 @@ const fetchDashboardData = async () => {
     }
 
     const astData = assistantsRes.data?.data;
-    assistantCount.value = Array.isArray(astData) ? astData.length : 0;
+    if (Array.isArray(astData)) {
+      assistantsList.value = astData;
+      assistantCount.value = astData.length;
+    }
   } catch (err) {
     console.error('Error fetching dashboard data:', err);
   } finally {
@@ -95,7 +139,6 @@ const handleManualSync = async () => {
   }
 };
 
-// ثبت فرم پارتنرشیپ به صورت امن و async
 const handlePartnerSubmit = async () => {
   if (!partnerName.value.trim() || !partnerPhone.value.trim()) {
     alert('لطفاً نام و شماره موبایل خود را وارد کنید.');
@@ -112,7 +155,6 @@ const handlePartnerSubmit = async () => {
     });
     await apiClient.post('/api/v1/monitoring/track-pdf-download');
   } catch (e) {
-    // در صورت آفلاین بودن بک‌اند ارور نمایش داده نشود
   } finally {
     isPartnerSubmitting.value = false;
     partnerSuccess.value = true;
@@ -136,27 +178,29 @@ const closePartnerModal = () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5 text-right pb-6">
+  <div class="flex flex-col gap-6 text-right pb-8">
     
+    <!-- هدر داشبورد -->
     <div class="flex items-center justify-between px-1">
       <div>
-        <h2 class="text-base font-bold text-slate-800 dark:text-white">نمای کلی داشبورد</h2>
         <p class="text-xs text-slate-500">پایش لحظه‌ای مکالمات و زیرساخت هوش مصنوعی</p>
       </div>
 
       <button
         @click="handleManualSync"
         :disabled="isSyncing"
-        class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-2 shadow-sm hover:border-brand transition disabled:opacity-50"
+        class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-2 shadow-sm hover:border-brand transition disabled:opacity-50 cursor-pointer"
       >
         <RefreshCw :class="['w-3.5 h-3.5 text-brand', isSyncing ? 'animate-spin' : '']" />
         <span>به‌روزرسانی تماس‌ها</span>
       </button>
     </div>
 
-    <!-- ردیف ۴ کارت کلیدی -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3">
+    <!-- 🌟 ردیف ۳ کارت کلیدی اصلی (متوازن در گرید ۳ ستونه) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      
+      <!-- ۱. شارژ مکالمه -->
+      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-slate-500 dark:text-slate-400">باقیمانده شارژ مکالمه</span>
           <div class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
@@ -179,7 +223,8 @@ const closePartnerModal = () => {
         </div>
       </div>
 
-      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3">
+      <!-- ۲. کل تماس‌ها -->
+      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-slate-500 dark:text-slate-400">کل تماس‌های دریافتی</span>
           <div class="w-9 h-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center"><PhoneCall class="w-4 h-4" /></div>
@@ -189,7 +234,8 @@ const closePartnerModal = () => {
         <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60"><span class="text-slate-400">تماس‌های امروز:</span><span class="px-2 py-0.5 rounded-md bg-brand/10 text-brand font-bold">{{ stats.todayCalls }} تماس</span></div>
       </div>
 
-      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3">
+      <!-- ۳. نرخ پاسخ‌دهی -->
+      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-slate-500 dark:text-slate-400">نرخ مکالمات موفق</span>
           <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center"><CheckCircle2 class="w-4 h-4" /></div>
@@ -199,57 +245,112 @@ const closePartnerModal = () => {
         <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60"><span class="text-slate-400">موفق:</span><span class="font-bold text-emerald-600 dark:text-emerald-400">{{ stats.successfulCalls }} مکالمه</span></div>
       </div>
 
-      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-500 dark:text-slate-400">دستیارهای صوتی شما</span>
-          <div class="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center"><Bot class="w-4 h-4" /></div>
-        </div>
-        <div v-if="isLoading" class="my-2"><Skeleton width="60px" height="24px" /></div>
-        <div v-else class="my-1 flex items-baseline gap-1.5"><span class="text-2xl font-black text-slate-800 dark:text-white">{{ assistantCount }}</span><span class="text-xs font-bold text-slate-400">ربات فعال</span></div>
-        <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60"><span class="text-slate-400">کل تایم مکالمه:</span><span class="font-bold text-purple-600 dark:text-purple-400">{{ stats.totalDurationMinutes }} دقیقه</span></div>
-      </div>
     </div>
 
-    <!-- مانیتورینگ کامپکت افزونه‌ها -->
-    <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md px-4 py-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-brand animate-ping"></div><span class="text-xs font-bold text-slate-700 dark:text-slate-200">وضعیت اتصالات و ابزارها:</span></div>
-      <div class="flex flex-wrap items-center gap-2.5">
-        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px]">
-          <ShoppingBag class="w-3 h-3 text-brand" /><span class="text-slate-600 dark:text-slate-300">ووکامرس</span>
-          <span :class="['w-1.5 h-1.5 rounded-full mr-0.5', billingStore.hasWooCommerce ? 'bg-emerald-500' : 'bg-slate-400']"></span>
+    <!-- 🤖 🌟 باکس اختصاصی: دستیار صوتی و افزونه‌های متصل (با نام و عکس) -->
+    <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col gap-4">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
+            <Bot class="w-5 h-5" />
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-slate-400">دستیار فعال:</span>
+              <h3 class="text-sm font-black text-slate-800 dark:text-white">
+                {{ activeAssistant?.name || 'هنوز دستیاری ثبت نشده' }}
+              </h3>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">افزونه‌ها و قابلیت‌های هوشمندی که روی این دستیار لایو هستند:</p>
+          </div>
         </div>
-        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px]">
-          <Calendar class="w-3 h-3 text-amber-500" /><span class="text-slate-600 dark:text-slate-300">نوبت‌دهی</span>
-          <span :class="['w-1.5 h-1.5 rounded-full mr-0.5', billingStore.hasBooking ? 'bg-emerald-500' : 'bg-slate-400']"></span>
-        </div>
-        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px]">
-          <BookUser class="w-3 h-3 text-purple-500" /><span class="text-slate-600 dark:text-slate-300">مخاطبین</span>
-          <span :class="['w-1.5 h-1.5 rounded-full mr-0.5', billingStore.hasContacts ? 'bg-emerald-500' : 'bg-slate-400']"></span>
+
+        <router-link to="/tools" class="text-xs text-brand font-bold hover:underline flex items-center gap-1.5 self-end sm:self-auto">
+          <span>مدیریت و افزودن ابزارها</span>
+          <ArrowLeft class="w-3.5 h-3.5" />
+        </router-link>
+      </div>
+
+      <!-- لودینگ اسکلتی -->
+      <div v-if="isLoading" class="flex items-center gap-3">
+        <Skeleton width="140px" height="50px" rounded="rounded-xl" />
+        <Skeleton width="140px" height="50px" rounded="rounded-xl" />
+        <Skeleton width="140px" height="50px" rounded="rounded-xl" />
+      </div>
+
+      <!-- لیست افزونه‌های فعال با عکس و نام -->
+      <div v-else-if="activeAssistantAddons.length > 0" class="flex items-center gap-3 flex-wrap">
+        <div 
+          v-for="addon in activeAssistantAddons" 
+          :key="addon.slug"
+          class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 shadow-sm"
+        >
+          <div class="w-8 h-8 rounded-lg bg-white dark:bg-slate-700/80 p-1 flex items-center justify-center border border-slate-200/60 dark:border-slate-600 flex-shrink-0">
+            <img :src="addon.image" :alt="addon.name" class="w-full h-full object-contain" />
+          </div>
+          <div class="flex flex-col">
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-200">{{ addon.name }}</span>
+            <span class="text-[9px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              فعال
+            </span>
+          </div>
         </div>
       </div>
-      <router-link to="/tools" class="text-xs text-brand hover:underline font-semibold flex items-center gap-1"><span>فروشگاه ابزارها</span><ArrowLeft class="w-3 h-3" /></router-link>
+
+      <!-- در صورت عدم فعال بودن افزونه -->
+      <div v-else class="text-xs text-slate-400 py-2">
+        افزونه‌ای روی این دستیار فعال نیست. از بخش فروشگاه ابزارها می‌توانید افزونه‌ها را به صورت رایگان فعال کنید.
+      </div>
     </div>
 
     <!-- دو باکس فشرده پایین -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- همکاری در فروش (با لیبل داغ) -->
       <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 flex flex-col justify-between gap-4">
         <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-          <div class="flex items-center gap-2.5"><div class="w-8 h-8 rounded-xl bg-brand/10 text-brand flex items-center justify-center"><Sparkles class="w-4 h-4" /></div><div><h3 class="font-bold text-xs text-slate-800 dark:text-white">همکاری در فروش و نمایندگی</h3><p class="text-[10px] text-slate-400">کسب درآمد مستمر از معرفی دستیار صوتی به کسب‌وکارها</p></div></div>
-          <span class="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 text-[10px] font-bold">تا ۴۰٪ پورسانت</span>
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-brand/10 text-brand flex items-center justify-center">
+              <Sparkles class="w-4 h-4" />
+            </div>
+            <div>
+              <h3 class="font-bold text-xs text-slate-800 dark:text-white">همکاری در فروش و نمایندگی</h3>
+              <p class="text-[10px] text-slate-400">کسب درآمد مستمر از معرفی دستیار صوتی به کسب‌وکارها</p>
+            </div>
+          </div>
+          
+          <!-- 🔥 تغییر لیبل به داغ -->
+          <span class="px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold flex items-center gap-1 shadow-sm">
+            🔥 داغ
+          </span>
         </div>
         <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">با معرفی پلتفرم هوش مصنوعی به شرکت‌ها، فروشگاه‌ها و پزشکان، سود مادام‌العمر دریافت کنید. تسویه منظم هفتگی و پنل اختصاصی همکاران.</p>
         <div class="flex items-center justify-between pt-1">
-          <button @click="isPartnerModalOpen = true" class="px-4 py-2 bg-brand hover:bg-brand-dark text-white rounded-xl text-xs font-bold flex items-center gap-1.5"><span>دریافت پنل نمایندگی</span><ArrowLeft class="w-3.5 h-3.5" /></button>
+          <button @click="isPartnerModalOpen = true" class="px-4 py-2 bg-brand hover:bg-brand-dark text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+            <span>دریافت پنل نمایندگی</span>
+            <ArrowLeft class="w-3.5 h-3.5" />
+          </button>
           <span class="text-[10px] text-slate-400">دانلود آنی کاتالوگ شرایط</span>
         </div>
       </div>
 
+      <!-- خطوط تلفنی ابری -->
       <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 flex flex-col justify-between gap-4">
         <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-          <div class="flex items-center gap-2.5"><div class="w-8 h-8 rounded-xl bg-brand/10 text-brand flex items-center justify-center"><Radio class="w-4 h-4" /></div><div><h3 class="font-bold text-xs text-slate-800 dark:text-white">خطوط تلفنی ابری و ترانک‌ها</h3><p class="text-[10px] text-slate-400">پاسخگویی به تماس‌های ورودی تلفنی با هوش مصنوعی</p></div></div>
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-brand/10 text-brand flex items-center justify-center">
+              <Radio class="w-4 h-4" />
+            </div>
+            <div>
+              <h3 class="font-bold text-xs text-slate-800 dark:text-white">خطوط تلفنی ابری و ترانک‌ها</h3>
+              <p class="text-[10px] text-slate-400">پاسخگویی به تماس‌های ورودی تلفنی با هوش مصنوعی</p>
+            </div>
+          </div>
         </div>
         <div class="flex items-center justify-center gap-2.5 py-1 text-center">
-          <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center flex-shrink-0"><PhoneCall class="w-3.5 h-3.5" /></div>
+          <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center flex-shrink-0">
+            <PhoneCall class="w-3.5 h-3.5" />
+          </div>
           <span class="text-xs font-bold text-slate-700 dark:text-slate-200">خطی فعال نیست!</span>
           <span class="text-[11px] text-slate-400">جهت اتصال خط شخصی یا خرید شماره اینترنتی اقدام کنید.</span>
         </div>

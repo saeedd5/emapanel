@@ -1,3 +1,4 @@
+<!-- //frontend/src/componnents/layout/AppLayout.vue: -->
 <script setup lang="ts">
 import AppSidebar from './AppSidebar.vue';
 import AppHeader from './AppHeader.vue';

@@ -1,0 +1,211 @@
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap');
+
+:root {
+  font-family: 'Vazirmatn', Tahoma, sans-serif;
+  color: #e9f6ff;
+  background: #050b17;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+html, body, #app { min-width: 320px; width: 100vw; height: 100vh; margin: 0; padding: 0; overflow: hidden; }
+body {
+  background: #050b17;
+  user-select: none;
+}
+button, input, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .58; }
+
+.app-shell { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+
+/* آیکون‌های مینیمال گوشه بالا */
+.hud-topbar-icons {
+  position: fixed;
+  top: 24px;
+  left: 24px;
+  z-index: 25;
+  display: flex;
+  gap: 12px;
+}
+.icon-hud-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(4, 20, 45, 0.7);
+  border: 1px solid rgba(0, 214, 245, 0.3);
+  color: #7ee7ff;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(10px);
+  transition: all 0.2s ease;
+}
+.icon-hud-btn:hover {
+  background: rgba(4, 35, 75, 0.9);
+  border-color: #00d6f5;
+  color: #fff;
+  transform: scale(1.08);
+}
+.logout-icon {
+  color: #ff8ca3;
+  border-color: rgba(255, 95, 120, 0.3);
+}
+.logout-icon:hover {
+  background: rgba(60, 10, 25, 0.8);
+  border-color: #ff5f78;
+}
+
+/* دکمه شروع گفتگو با پس‌زمینه سفید */
+.hud-center-action {
+  position: fixed;
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+}
+.white-start-btn {
+  background: #ffffff !important;
+  color: #030c1d !important;
+  border: none;
+  border-radius: 999px;
+  padding: 15px 38px;
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 0 35px rgba(255, 255, 255, 0.5), 0 8px 30px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.white-start-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 50px rgba(255, 255, 255, 0.8);
+}
+.white-start-btn .btn-icon {
+  font-size: 18px;
+}
+.end-call-pill {
+  background: rgba(220, 38, 38, 0.85);
+  color: #ffffff;
+  border: 1px solid rgba(255, 100, 100, 0.5);
+  padding: 10px 24px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: 0.2s;
+}
+.end-call-pill:hover {
+  background: rgba(240, 20, 20, 1);
+  transform: scale(1.05);
+}
+
+/* اطلاعات کاربر در مودال تنظیمات */
+.user-profile-badge {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(0, 20, 45, 0.6);
+  border: 1px solid rgba(0, 214, 245, 0.2);
+  margin-bottom: 18px;
+}
+.profile-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #00d6f5, #0077cc);
+  color: #010814;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+.profile-details {
+  display: flex;
+  flex-direction: column;
+}
+.profile-name {
+  font-weight: 700;
+  font-size: 13px;
+  color: #e5f3fc;
+}
+.profile-contact {
+  font-size: 11px;
+  color: #79a6c7;
+  direction: ltr;
+  text-align: right;
+}
+
+/* احراز هویت */
+.auth-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(3, 10, 22, 0.85); backdrop-filter: blur(18px); padding: 20px; }
+.auth-card { width: min(100%, 430px); padding: 36px 34px 30px; border: 1px solid rgba(117, 183, 220, .2); border-radius: 24px; background: linear-gradient(145deg, rgba(14, 30, 49, .95), rgba(8, 19, 34, .95)); box-shadow: 0 28px 85px rgba(0, 0, 0, .5); }
+.auth-brand { display: flex; align-items: center; gap: 13px; margin-bottom: 28px; }
+.brand-mark { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; color: white; font-weight: 800; font-size: 25px; background: linear-gradient(145deg, #0a91d5, #07518e); box-shadow: 0 8px 28px rgba(0, 145, 213, .35); }
+.brand-name { color: #f4fbff; font-size: 18px; font-weight: 800; letter-spacing: .08em; direction: ltr; text-align: right; }
+.brand-name span { color: #35c4ef; font-size: 12px; margin-inline-start: 3px; }
+.brand-subtitle { color: #7892a9; font-size: 11px; margin-top: 1px; }
+.eyebrow { color: #20b8e9; letter-spacing: .17em; font-size: 9px; font-weight: 700; direction: ltr; text-align: right; }
+.auth-card h1 { margin: 10px 0 6px; color: #f0f8ff; font-size: 22px; font-weight: 700; }
+.auth-description { margin: 0 0 24px; color: #8fa7bb; font-size: 12px; line-height: 1.8; }
+.auth-form { display: flex; flex-direction: column; gap: 10px; }
+.field-label { display: block; color: #b8cada; font-size: 11px; margin-top: 4px; }
+.text-input, .prompt-input { width: 100%; color: #edf8ff; background: rgba(3, 13, 25, .75); border: 1px solid rgba(115, 164, 197, .25); border-radius: 10px; outline: none; }
+.text-input { height: 46px; padding: 0 14px; font-size: 12px; }
+.primary-button, .secondary-button { border: 0; border-radius: 12px; color: white; font-size: 12px; font-weight: 600; cursor: pointer; }
+.primary-button { background: linear-gradient(100deg, #087ab8, #0a91d5); box-shadow: 0 8px 22px rgba(10, 145, 213, .3); }
+.auth-submit { height: 48px; margin-top: 10px; font-size: 13px; }
+.form-error { color: #ff9eaa; font-size: 11px; margin: 4px 0; }
+.text-button { border: 0; background: transparent; color: #37b8e9; font-size: 11px; cursor: pointer; }
+.mode-switch { display: block; margin: 18px auto 0; }
+
+/* مودال تنظیمات */
+.settings-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2, 8, 18, 0.7); backdrop-filter: blur(10px); padding: 20px; }
+.settings-panel { width: min(100%, 540px); overflow: hidden; border: 1px solid rgba(111, 166, 199, .25); border-radius: 18px; background: rgba(9, 23, 39, .95); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
+.settings-heading { width: 100%; padding: 18px 22px; border: 0; display: flex; align-items: center; justify-content: space-between; color: #e5f3fc; background: transparent; font-size: 13px; font-weight: 700; }
+.settings-close { color: #8fa7bb; font-size: 18px; background: none; border: none; cursor: pointer; }
+.settings-body { padding: 0 22px 22px; }
+.prompt-hint { font-size: 11px; color: #8fa7bb; margin: 0 0 10px; }
+.prompt-input { min-height: 140px; padding: 14px; resize: vertical; font-size: 12px; line-height: 1.8; }
+.settings-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.settings-feedback { color: #56d4ba; font-size: 11px; }
+.secondary-button { padding: 9px 18px; background: #0a76ad; }
+
+/* بوم سه‌بعدی */
+.stage-3d-fullscreen { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; z-index: 1; }
+.hologram-canvas { width: 100%; height: 100%; display: block; }
+.end-call-pill.connecting-pill {
+  background: rgba(255, 140, 0, 0.9) !important;
+  border-color: #ff9900 !important;
+  box-shadow: 0 0 25px rgba(255, 140, 0, 0.6) !important;
+}.login-hud-btn {
+  width: auto !important;
+  padding: 0 16px !important;
+  gap: 8px;
+  display: flex !important;
+  font-size: 12px !important;
+  font-weight: 700;
+}
+.auth-mini-panel {
+  width: min(100%, 380px) !important;
+}
+.field-item {
+  margin-bottom: 12px;
+}
+.otp-code-input {
+  text-align: center;
+  font-size: 22px !important;
+  letter-spacing: 12px;
+  font-weight: 800;
+}
+.otp-desc {
+  font-size: 11px;
+  color: #8fa7bb;
+  margin: 0 0 12px;
+}

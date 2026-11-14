@@ -1,3 +1,4 @@
+//emapanel/backend/src/modules/admin/admin.service.ts
 import { prisma } from '../../utils/prisma';
 
 export class AdminService {

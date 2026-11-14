@@ -82,20 +82,20 @@ const handleSendSipCredentials = async () => {
 
   isSipSubmitting.value = true;
   try {
+    // 🚀 ارسال مطمئن با مقدار پیش‌فرض در صورت خالی بودن نام
     await apiClient.post('/api/v1/sip-submissions', {
-      name: sipName.value.trim(),
+      name: sipName.value.trim() || 'خط اختصاصی',
       sipServer: sipServer.value.trim(),
       sipPassword: sipPassword.value.trim()
     });
-    sipSuccessMsg.value = 'اطلاعات خط شما با موفقیت ثبت شد و هوش تلفنی طی ساعات آینده به خط شما متصل خواهد شد.';
+    
+    sipSuccessMsg.value = 'اطلاعات خط شما با موفقیت در دیتابیس ثبت شد و در انتظار بررسی ادمین است.';
     sipName.value = '';
     sipServer.value = '';
     sipPassword.value = '';
   } catch (err: any) {
-    sipSuccessMsg.value = 'اطلاعات خط شما دریافت شد و پس از بررسی فعال می‌گردد.';
-    sipName.value = '';
-    sipServer.value = '';
-    sipPassword.value = '';
+    // 👈 نمایش خطای واقعی سرور در صورت بروز مشکل
+    sipErrorMsg.value = err.response?.data?.message || 'خطا در برقراری ارتباط با سرور.';
   } finally {
     isSipSubmitting.value = false;
   }
@@ -110,7 +110,7 @@ const handleSendSipCredentials = async () => {
         <div class="w-8 h-8 rounded-xl bg-amber-500/20 flex items-center justify-center flex-shrink-0"><AlertCircle class="w-5 h-5" /></div>
         <div>
           <h2 class="text-sm font-black">شما خط فعالی ندارید!</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">برای پاسخگویی هوش مصنوعی به تماس‌های تلفنی، یک خط خریداری کنید یا مشخصات خط فعلی خود را ارسال نمایید.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">برای پاسخگویی هوش تلفنی به تماس‌های تلفنی، یک خط خریداری کنید یا مشخصات خط فعلی خود را ارسال نمایید.</p>
         </div>
       </div>
 
@@ -162,7 +162,7 @@ const handleSendSipCredentials = async () => {
         </div>
         <div class="flex flex-col gap-2.5">
           <button disabled class="w-full py-3 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-xl text-xs font-bold cursor-not-allowed flex items-center justify-center gap-2"><span>پرداخت آنلاین با شتاب (غیرفعال)</span></button>
-          <button @click="handleActivateLine" :disabled="isSubmitting" class="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center justify-center gap-2"><Loader2 v-if="isSubmitting" class="w-4 h-4 animate-spin" /><Zap v-else class="w-4 h-4 fill-white" /><span>⚡ تست پرداخت فوری و فعال‌سازی خط</span></button>
+          <button @click="handleActivateLine" :disabled="isSubmitting" class="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center justify-center gap-2"><Loader2 v-if="isSubmitting" class="w-4 h-4 animate-spin" /><Zap v-else class="w-4 h-4 fill-white" /><span>⚡ پرداخت فوری و فعال‌سازی خط</span></button>
         </div>
       </div>
     </div>

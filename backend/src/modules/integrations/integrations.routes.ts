@@ -1,3 +1,4 @@
+//backend/src/modules/integrations/integrations.routes.ts
 import { Router } from 'express';
 import { IntegrationsController } from './integrations.controller';
 import { authenticateJwt } from '../../middlewares/auth.middleware';

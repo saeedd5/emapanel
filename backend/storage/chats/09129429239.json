@@ -1,0 +1,20 @@
+{
+  "user": {
+    "userId": "b904ef1a-524c-4001-855f-8ad1cdfaf1dc",
+    "phoneNumber": "09129429239",
+    "role": "ADMIN",
+    "lastActive": "2026-10-14T14:59:21.340Z"
+  },
+  "messages": [
+    {
+      "role": "user",
+      "content": "سلام چطوری؟",
+      "timestamp": "2026-10-14T14:59:18.976Z"
+    },
+    {
+      "role": "assistant",
+      "content": "سلام! امیدوارم حالتان خوب باشد. چطور می‌توانم به شما کمک کنم؟",
+      "timestamp": "2026-10-14T14:59:21.340Z"
+    }
+  ]
+}

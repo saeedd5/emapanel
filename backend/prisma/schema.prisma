@@ -1,3 +1,4 @@
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -47,6 +48,7 @@ enum InvoiceStatus {
 model User {
   id             String      @id @default(uuid())
   phoneNumber    String      @unique
+  name           String?  
   role           Role        @default(USER)
   isActive       Boolean     @default(true)
   minutesBalance Float       @default(150.0) // 👈 موجودی دقایق مکالمه با مقدار هدیه ۱۵۰ دقیقه
@@ -111,9 +113,18 @@ model Assistant {
   updatedAt     DateTime        @updatedAt
   avatarUrl     String?        
 
+  documentUuid      String?       // شناسه فایل در داگراه
+  documentName      String?       // نام فایل آپلود شده
+  documentSize      Int?          // حجم فایل به بایت
+  documentMode      String?       @default("full_document") // full_document یا chunked
+  documentMimeType  String?       // text/plain یا application/pdf
+
+
   plugins       AssistantPlugin[]
   addons        AssistantAddon[]
   invoices      Invoice[]
+  menuItems     MenuItem[]
+  orders        Order[]
 }
 
 model AssistantPlugin {
@@ -129,19 +140,36 @@ model AssistantPlugin {
   @@unique([assistantId, pluginSlug])
 }
 
-model Contact {
-  id          String    @id @default(uuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  phoneNumber String
-  name        String?
-  metadata    Json?     @default("{}")
-  totalCalls  Int       @default(1)
-  lastCallAt  DateTime  @default(now())
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+enum ContactType {
+  CUSTOMER
+  BUSINESS
+}
 
-  @@unique([userId, phoneNumber])
+model Contact {
+  id           String      @id @default(uuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  phoneNumber  String
+  name         String?
+  
+  contactType  ContactType @default(CUSTOMER)
+  businessType String?     
+  businessName String?     
+  address      String?     
+  googleMapUrl String?     
+  nationalId   String?     
+  fileNumber   String?     
+
+  metadata     Json?       @default("{}") 
+  totalCalls   Int         @default(1)
+  lastCallAt   DateTime    @default(now())
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  
+  orders       Order[]
+  
+  @@unique([userId, phoneNumber]) // 👈 برگشت به حالت اول
   @@index([phoneNumber])
 }
 
@@ -216,6 +244,7 @@ model PartnerRequest {
   createdAt DateTime @default(now())
 }
 
+
 model SipSubmission {
   id          String   @id @default(uuid())
   userId      String
@@ -227,4 +256,50 @@ model SipSubmission {
   updatedAt   DateTime @updatedAt
 
   @@index([userId])
+}
+
+
+
+// ==========================================
+// 🍔 جداول اختصاصی سیستم رستوران و فروشگاه
+// ==========================================
+
+// ۱. منوی محصولات رستوران
+model MenuItem {
+  id          String    @id @default(uuid())
+  assistantId String
+  assistant   Assistant @relation(fields: [assistantId], references: [id], onDelete: Cascade)
+  
+  name        String    // نام غذا (مثال: چلو کباب بناب)
+  price       Decimal   @db.Decimal(12, 0) // قیمت (بدون مشکل اعداد بزرگ)
+  description String?   // فیلد اختیاری (مثال: با گوجه اضافه و سس مخصوص)
+  isAvailable Boolean   @default(true) // موجودی
+  
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([assistantId])
+}
+
+// ۲. سفارشات ثبت شده توسط هوش مصنوعی
+model Order {
+  id          String    @id @default(uuid())
+  assistantId String
+  assistant   Assistant @relation(fields: [assistantId], references: [id], onDelete: Cascade)
+  
+  contactId   String?   // ارتباط با مشتری که زنگ زده
+  contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  
+  items       Json      // ساختار JSON برای ذخیره دقیق آیتم‌ها: [{"name":"کباب","qty":2,"price":120000}]
+  totalAmount Decimal   @db.Decimal(12, 0) // مبلغ کل سفارش (جداگانه برای تحلیل مالی سریع)
+  
+  status      String    @default("PENDING") // PENDING, CONFIRMED, CANCELLED, DELIVERED
+  notes       String?   // یادداشت‌های مشتری (مثال: زنگ در خرابه تماس بگیرید)
+  
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([assistantId])
+  @@index([contactId])
+  @@index([createdAt])  // 👈 ایندکس زمان برای گزارش‌گیری سریع هوش مصنوعی (فروش در یک ماه گذشته)
 }
