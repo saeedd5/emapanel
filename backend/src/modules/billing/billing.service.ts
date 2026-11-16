@@ -42,7 +42,7 @@ export class BillingService {
 
   async toggleAddonFree(userId: string, assistantId: string, addonSlug: string, enable: boolean) {
     const assistant = await prisma.assistant.findFirst({
-      where: { id: assistantId, userId }
+      where: { id: assistantId, userId },
     });
 
     if (!assistant) {
@@ -58,8 +58,8 @@ export class BillingService {
         description: 'ماژول هوشمند صوتی',
         priceYearly: 0,
         icon: addonSlug,
-        isActive: true
-      }
+        isActive: true,
+      },
     });
 
     if (enable) {
@@ -68,7 +68,7 @@ export class BillingService {
 
       await prisma.assistantAddon.upsert({
         where: {
-          assistantId_addonSlug: { assistantId, addonSlug }
+          assistantId_addonSlug: { assistantId, addonSlug },
         },
         update: {
           status: SubscriptionStatus.ACTIVE,
@@ -82,57 +82,75 @@ export class BillingService {
           startsAt: new Date(),
           expiresAt: tenYearsLater,
           config: {},
-        }
+        },
       });
       console.log(`🟢 [ADDON ENABLED FREE] افزونه ${addonSlug} برای دستیار ${assistant.name} فعال شد.`);
     } else {
       await prisma.assistantAddon.updateMany({
         where: { assistantId, addonSlug },
-        data: { status: SubscriptionStatus.EXPIRED }
+        data: { status: SubscriptionStatus.EXPIRED },
       });
       console.log(`🔴 [ADDON DISABLED] افزونه ${addonSlug} برای دستیار ${assistant.name} غیرفعال شد.`);
     }
 
-    try {
-      await this.assistantsService.compileAndPublishWorkflow(assistantId);
-      console.log(`🚀 [DOGRAH UPDATED] دستیار ${assistant.name} با وضعیت جدید ابزارها لایو شد.`);
-    } catch (err: any) {
-      console.error(`❌ [DOGRAH ERROR] خطا در کامپایل مجدد دستیار ${assistantId}:`, err.message);
-      if (enable) {
-        await prisma.assistantAddon.updateMany({
-          where: { assistantId, addonSlug },
-          data: { status: SubscriptionStatus.EXPIRED }
-        });
+    if (addonSlug !== 'telegram') {
+      try {
+        await this.assistantsService.compileAndPublishWorkflow(assistantId);
+        console.log(`🚀 [DOGRAH UPDATED] دستیار ${assistant.name} با وضعیت جدید ابزارها لایو شد.`);
+      } catch (err: any) {
+        console.error(`❌ [DOGRAH ERROR] خطا در کامپایل مجدد دستیار ${assistantId}:`, err.message);
+        if (enable) {
+          await prisma.assistantAddon.updateMany({
+            where: { assistantId, addonSlug },
+            data: { status: SubscriptionStatus.EXPIRED },
+          });
+        }
+        throw new Error(`خطا در به‌روزرسانی ورک‌فلو در پلتفرم داگراه: ${err.message}`);
       }
-      throw new Error(`خطا در به‌روزرسانی ورک‌فلو در پلتفرم داگراه: ${err.message}`);
     }
 
     return {
       success: true,
       addonSlug,
       isActive: enable,
-      message: enable ? 'افزونه با موفقیت فعال و به دستیار متصل شد.' : 'افزونه با موفقیت غیرفعال شد.'
+      message: enable ? 'افزونه با موفقیت فعال و به دستیار متصل شد.' : 'افزونه با موفقیت غیرفعال شد.',
     };
   }
 
   async getGlobalSubscriptions(userId: string) {
     const assistants = await prisma.assistant.findMany({
       where: { userId },
-      include: { addons: true, plugins: true }
+      include: { addons: true, plugins: true },
     });
 
     return {
       hasContacts: true,
-      hasDigikala: assistants.some(ast => ast.addons.some(a => a.addonSlug === 'digikala' && a.status === 'ACTIVE')),
-      hasKhanoumi: assistants.some(ast => ast.addons.some(a => a.addonSlug === 'khanoumi' && a.status === 'ACTIVE')),
-      hasFidibo: assistants.some(ast => ast.addons.some(a => a.addonSlug === 'fidibo' && a.status === 'ACTIVE')),
-      hasDivar: assistants.some(ast => ast.addons.some(a => a.addonSlug === 'divar' && a.status === 'ACTIVE')),
-      hasWooCommerce: assistants.some(ast => 
-        ast.addons.some(a => a.addonSlug === 'woocommerce' && a.status === 'ACTIVE') ||
-        ast.plugins.some(p => p.pluginSlug === 'woocommerce' && p.isActive)
+      hasTelegram: assistants.some(ast =>
+        ast.addons.some(a => a.addonSlug === 'telegram' && a.status === 'ACTIVE')
       ),
-      hasBooking: assistants.some(ast => ast.addons.some(a => a.addonSlug === 'booking' && a.status === 'ACTIVE')),
-      hasRestaurant: assistants.some(ast => ast.addons.some(a => a.addonSlug === 'restaurant' && a.status === 'ACTIVE'))
+      hasDigikala: assistants.some(ast =>
+        ast.addons.some(a => a.addonSlug === 'digikala' && a.status === 'ACTIVE')
+      ),
+      hasKhanoumi: assistants.some(ast =>
+        ast.addons.some(a => a.addonSlug === 'khanoumi' && a.status === 'ACTIVE')
+      ),
+      hasFidibo: assistants.some(ast =>
+        ast.addons.some(a => a.addonSlug === 'fidibo' && a.status === 'ACTIVE')
+      ),
+      hasDivar: assistants.some(ast =>
+        ast.addons.some(a => a.addonSlug === 'divar' && a.status === 'ACTIVE')
+      ),
+      hasWooCommerce: assistants.some(
+        ast =>
+          ast.addons.some(a => a.addonSlug === 'woocommerce' && a.status === 'ACTIVE') ||
+          ast.plugins.some(p => p.pluginSlug === 'woocommerce' && p.isActive)
+      ),
+      hasBooking: assistants.some(ast =>
+        ast.addons.some(a => a.addonSlug === 'booking' && a.status === 'ACTIVE')
+      ),
+      hasRestaurant: assistants.some(ast =>
+        ast.addons.some(a => a.addonSlug === 'restaurant' && a.status === 'ACTIVE')
+      ),
     };
   }
 
@@ -192,14 +210,12 @@ export class BillingService {
     else if (invoice.addonSlug === 'pkg_600') minutesToCredit = 600;
 
     if (minutesToCredit > 0) {
-      console.log(`🔋 [RECHARGE] در حال شارژ حساب به میزان ${minutesToCredit} دقیقه صوتی...`);
-      
       const updatedUser = await prisma.user.update({
         where: { id: userId },
         data: {
-          minutesBalance: { increment: minutesToCredit }
+          minutesBalance: { increment: minutesToCredit },
         },
-        include: { assistants: true }
+        include: { assistants: true },
       });
 
       await prisma.invoice.update({
@@ -215,7 +231,6 @@ export class BillingService {
           if (assistant.dograhAgentId && assistant.status === 'APPROVED') {
             try {
               await this.assistantsService.compileAndPublishWorkflow(assistant.id);
-              console.log(`🔓 [QUOTA RE-PUBLISHED] دستیار ${assistant.name} مجدداً فعال شد.`);
             } catch (err: any) {
               console.warn(`Could not re-compile assistant ${assistant.id}:`, err.message);
             }
@@ -261,7 +276,6 @@ export class BillingService {
     if (invoice.assistantId) {
       try {
         await this.assistantsService.compileAndPublishWorkflow(invoice.assistantId);
-        console.log(`⚡ [INSTANT ADDON ACTIVATED] افزونه ${invoice.addonSlug} لایو شد.`);
       } catch (err: any) {
         console.warn(`⚠️ [AUTO-COMPILE ERROR]:`, err.message);
       }
@@ -273,20 +287,21 @@ export class BillingService {
   private getAddonTitle(slug: string): string {
     const titles: Record<string, string> = {
       contacts: 'دفترچه تلفن و CRM',
+      telegram: 'ربات گزارش‌گیر تلگرام',
       digikala: 'دستیار دیجی‌کالا',
       divar: 'پلتفرم آگهی‌های دیوار',
       khanoumi: 'دستیار آرایشی خانومی',
       fidibo: 'کتابخانه صوتی فیدیبو',
       woocommerce: 'فروشگاه ووکامرس',
       booking: 'تقویم و نوبت‌دهی هوشمند',
-      restaurant: 'منو و سفارش رستوران'
+      restaurant: 'منو و سفارش رستوران',
     };
     return titles[slug] || slug;
   }
 
   async configureAddon(userId: string, assistantId: string, addonSlug: string, config: any) {
     const assistant = await prisma.assistant.findFirst({
-      where: { id: assistantId, userId }
+      where: { id: assistantId, userId },
     });
 
     if (!assistant) {
@@ -295,14 +310,16 @@ export class BillingService {
 
     await prisma.assistantAddon.updateMany({
       where: { assistantId, addonSlug },
-      data: { config }
+      data: { config },
     });
 
-    await this.assistantsService.compileAndPublishWorkflow(assistantId);
+    if (addonSlug !== 'telegram') {
+      await this.assistantsService.compileAndPublishWorkflow(assistantId);
+    }
 
     return {
       success: true,
-      message: 'تنظیمات ابزارها ذخیره و هوش مصنوعی با موفقیت آپدیت شد.'
+      message: 'تنظیمات ابزارها ذخیره و هوش مصنوعی با موفقیت آپدیت شد.',
     };
   }
 }

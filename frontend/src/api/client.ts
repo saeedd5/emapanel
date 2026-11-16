@@ -1,3 +1,5 @@
+////emapanel/frontend/src/api/client.ts
+
 import axios, { type InternalAxiosRequestConfig, type AxiosError } from 'axios';
 
 // تشخیص خودکار محیط و هدایت امن درخواست‌ها

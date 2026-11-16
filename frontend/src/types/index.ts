@@ -1,3 +1,4 @@
+//emapanel/frontend/src/types/index.ts
 export type Role = 'USER' | 'ADMIN';
 
 export interface User {

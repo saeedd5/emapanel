@@ -1,27 +1,20 @@
+<!-- frontend/src/components/layout/AppSidebar.vue -->
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { 
   LayoutDashboard, FileText, ShieldCheck, LogOut, 
-  Sun, Moon, Bot, Store, ShoppingBag, BookUser, Calendar, PhoneCall, Globe, X,
-  UtensilsCrossed, LifeBuoy
+  Sun, Moon, Bot, Store, Send, ShoppingBag, BookUser, Calendar, PhoneCall, Globe, X,
+  UtensilsCrossed
 } from 'lucide-vue-next';
 import { useAuthStore } from '@/stores/auth.store';
 import { useThemeStore } from '@/stores/theme.store';
-import { useBillingStore } from '@/stores/billing.store';
 import { useUiStore } from '@/stores/ui.store';
 
 const route = useRoute();
 const authStore = useAuthStore();
 const themeStore = useThemeStore();
-const billingStore = useBillingStore();
 const uiStore = useUiStore();
-
-onMounted(() => {
-  if (authStore.isAuthenticated) {
-    billingStore.fetchGlobalSubscriptions();
-  }
-});
 
 const menuItems = computed(() => {
   const items: Array<{
@@ -29,36 +22,18 @@ const menuItems = computed(() => {
     path: string;
     icon: any;
     exact: boolean;
-    isSpecial?: boolean;
   }> = [
     { name: 'داشبورد', path: '/', icon: LayoutDashboard, exact: true },
     { name: 'گزارشات', path: '/reports', icon: FileText, exact: false },
     { name: 'دستیارها', path: '/assistants', icon: Bot, exact: false },
     { name: 'اتصال به تلفن', path: '/phone-numbers', icon: PhoneCall, exact: false },
-    { name: 'افزونه ها', path: '/tools', icon: Store, exact: false }
+    { name: 'افزونه ها', path: '/tools', icon: Store, exact: false },
+    { name: 'تلگرام', path: '/telegram', icon: Send, exact: false },
+    { name: 'اتصال به ووکامرس', path: '/woocommerce-config', icon: ShoppingBag, exact: false },
+    { name: 'مخاطبین', path: '/contacts', icon: BookUser, exact: false },
+    { name: 'نوبت‌دهی', path: '/booking', icon: Calendar, exact: false },
+    { name: 'رستوران و سفارشات', path: '/restaurant', icon: UtensilsCrossed, exact: false }
   ];
-
-  if (billingStore.hasWooCommerce) {
-    items.push({ name: 'اتصال به ووکامرس', path: '/woocommerce-config', icon: ShoppingBag, exact: false });
-  }
-  if (billingStore.hasContacts) {
-    items.push({ name: 'مخاطبین', path: '/contacts', icon: BookUser, exact: false });
-  }
-  if (billingStore.hasBooking) {
-    items.push({ name: 'نوبت‌دهی', path: '/booking', icon: Calendar, exact: false });
-  }
-  if (billingStore.hasRestaurant) {
-    items.push({ name: 'رستوران و سفارشات', path: '/restaurant', icon: UtensilsCrossed, exact: false });
-  }
-
-  // 🌟 آیتم پشتیبانی با استایل و ظاهر متمایز
-  items.push({ 
-    name: 'پشتیبانی', 
-    path: '/support', 
-    icon: LifeBuoy, 
-    exact: false,
-    isSpecial: true 
-  });
 
   if (authStore.isAdmin) {
     items.push({ name: 'مدیریت ادمین', path: '/admin', icon: ShieldCheck, exact: false });
@@ -108,8 +83,8 @@ const isActive = (itemPath: string, exact: boolean) => {
           </button>
         </div>
 
-        <!-- 🌟 لیست لینک‌های منو با فونت پررنگ و آیتم اختصاصی پشتیبانی -->
-        <nav class="flex flex-col gap-1.5 overflow-y-auto max-h-[55vh] pr-1">
+        <!-- لیست لینک‌های منو -->
+        <nav class="flex flex-col gap-1.5 overflow-y-auto max-h-[58vh] pr-1">
           <router-link
             v-for="item in menuItems"
             :key="item.path"
@@ -119,34 +94,18 @@ const isActive = (itemPath: string, exact: boolean) => {
               'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer',
               isActive(item.path, item.exact)
                 ? 'bg-white text-[#0a91d5] shadow-lg font-black translate-x-[-2px]'
-                : item.isSpecial
-                  ? 'bg-white/15 hover:bg-white/25 text-white border border-white/30 shadow-sm'
-                  : 'text-white/95 hover:bg-white/15 font-bold'
+                : 'text-white/95 hover:bg-white/15 font-bold'
             ]"
           >
             <div class="flex items-center gap-3">
               <component :is="item.icon" class="w-4 h-4 flex-shrink-0" />
               <span>{{ item.name }}</span>
             </div>
-
-            <!-- 🔹 نشانگر متمایز «آنلاین» برای بخش پشتیبانی -->
-            <span
-              v-if="item.isSpecial"
-              :class="[
-                'text-[10px] font-black px-1.5 py-0.5 rounded-md font-bold flex items-center gap-1',
-                isActive(item.path, item.exact)
-                  ? 'bg-[#0a91d5]/10 text-[#0a91d5]'
-                  : 'bg-white/20 text-white'
-              ]"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              آنلاین
-            </span>
           </router-link>
         </nav>
       </div>
 
-      <!-- بخش پایینی با فونت‌های پررنگ -->
+      <!-- بخش پایینی -->
       <div class="flex flex-col gap-2 pt-3 border-t border-white/20">
         <button
           @click="themeStore.toggleTheme"

@@ -1,3 +1,4 @@
+//emapanel/frontend/src/stores/auth.store.ts
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type { User as BaseUser } from '@/types';
@@ -33,8 +34,8 @@ export const useAuthStore = defineStore('auth', () => {
     }, 1000);
   };
 
-  const sendOtp = async (phoneNumber: string) => {
-    const response = await authApi.sendOtp(phoneNumber);
+const sendOtp = async (phoneNumber: string, channel: 'sms' | 'voice' = 'sms') => {
+    const response = await authApi.sendOtp(phoneNumber, channel);
     startCountdown(60);
     return response.data;
   };

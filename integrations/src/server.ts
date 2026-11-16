@@ -1,3 +1,4 @@
+// emapanel/integrations/src/server.ts
 import app from './app';
 import { ENV } from './config/env';
 import { prisma } from './utils/prisma';

@@ -1,0 +1,16 @@
+{
+  "sessionId": "chat_1794744996523",
+  "title": "گفتگوی جدید",
+  "phoneNumber": "09334287323",
+  "userId": "fdbfeeba-059d-41a0-9458-230803df9a49",
+  "createdAt": "2026-11-15T12:16:36.523Z",
+  "updatedAt": "2026-11-15T12:16:36.523Z",
+  "pendingAction": null,
+  "messages": [
+    {
+      "role": "assistant",
+      "content": "سلام سپهر عزیز! خوش برگشتید 😊 چه کاری براتون انجام بدم؟",
+      "timestamp": "2026-11-15T12:16:36.523Z"
+    }
+  ]
+}

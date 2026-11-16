@@ -1,3 +1,6 @@
+<!-- frontend/src/components/support/HumanSupportTab.vue: -->
+
+
 <script setup lang="ts">
 import { Headset, AlertTriangle, PhoneCall, Plus, ShieldAlert } from 'lucide-vue-next';
 </script>

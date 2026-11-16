@@ -1,4 +1,4 @@
-
+//emapanel/backend/src/config/env.ts
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -21,4 +21,8 @@ export const ENV = {
   FARAZSMS_API_KEY: process.env.FARAZSMS_API_KEY || 'jDkmlXkkKBzavjI6k5T25538PcYyCfeivglcL8ORUqYnYqbuUm',
   FARAZSMS_ORIGINATOR: process.env.FARAZSMS_ORIGINATOR || '+983000505',
   FARAZSMS_PATTERN_CODE: process.env.FARAZSMS_PATTERN_CODE || 'sgz09UJ73i',
+  OTP_VOICE_AGENT_URL: process.env.OTP_VOICE_AGENT_URL || '',
+  OTP_VOICE_CALLER_ID: process.env.OTP_VOICE_CALLER_ID || '200',
+  TELEGRAM_USER_BOT_TOKEN: process.env.TELEGRAM_USER_BOT_TOKEN || '',
+  TELEGRAM_USER_BOT_USERNAME: (process.env.TELEGRAM_USER_BOT_USERNAME || '').replace(/^@/, ''),
 };

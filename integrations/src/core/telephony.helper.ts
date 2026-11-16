@@ -4,13 +4,10 @@ import Redis from 'ioredis';
 import dotenv from 'dotenv';
 import path from 'path';
 
-// 🔑 لود خودکار فایل .env جهت خواندن رمز عبور Redis
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../backend/.env') });
 
-
-// 🚀 اتصال مستقیم به Redis با تعیین صریح تایپ خطا
 const redisUrl = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
 export const redis = new Redis(redisUrl, {
   maxRetriesPerRequest: null,
@@ -22,48 +19,27 @@ redis.on('error', (err: any) => {
   console.warn('⚠️ [TELEPHONY REDIS WARN]:', err?.message || err);
 });
 
-// ۱. نرمال‌سازی شماره تلفن‌های ایران
-export function normalizePhoneNumber(phone: string): string {
-  if (!phone) return '';
-  let cleaned = String(phone).replace(/\D/g, '');
-  if (cleaned.startsWith('98')) {
-    cleaned = '0' + cleaned.substring(2);
-  }
-  if (cleaned.length === 10 && cleaned.startsWith('9')) {
-    cleaned = '0' + cleaned;
-  }
-  return cleaned;
-}
+const NON_PHONE_VALUES = new Set([
+  'web',
+  'webchat',
+  'web_chat',
+  'وب چت',
+  'وبچت',
+  'وب',
+  'anonymous',
+  'unknown',
+  'undefined',
+  'null',
+  'test',
+  'none',
+  'ناشناس',
+]);
 
-// ۲. استخراج شماره تلفن از هر نوع ساختار ارسالی داگراه
-export function extractPhoneFromPayload(obj: any): string {
-  if (!obj) return '';
-  if (typeof obj === 'string') {
-    const match = obj.match(/(\+?98|0)?9\d{9}/);
-    if (match) return match[0];
-    return obj.length >= 10 && !isNaN(Number(obj)) ? obj : '';
-  }
-  if (typeof obj === 'object') {
-    const priorityKeys = ['from_number', 'caller_number', 'caller_id', 'from', 'phone', 'phoneNumber'];
-    for (const k of priorityKeys) {
-      if (obj[k]) {
-        const found = extractPhoneFromPayload(obj[k]);
-        if (found) return found;
-      }
-    }
-    for (const val of Object.values(obj)) {
-      const found = extractPhoneFromPayload(val);
-      if (found && typeof found === 'string' && found.match(/(\+?98|0)?9\d{9}/)) return found;
-    }
-  }
-  return '';
-}
-
-// ۳. تبدیل اعداد فارسی/عربی به انگلیسی
+// ۱. تبدیل اعداد فارسی/عربی به انگلیسی
 export function convertPersianToEnglishNumbers(str: string): string {
   if (!str) return '';
   const persianNumbers = [/۰/g, /۱/g, /۲/g, /۳/g, /۴/g, /۵/g, /۶/g, /۷/g, /۸/g, /۹/g];
-  const arabicNumbers  = [/٠/g, /١/g, /٢/g, /٣/g, /٤/g, /٥/g, /٦/g, /٧/g, /٨/g, /٩/g];
+  const arabicNumbers = [/٠/g, /١/g, /٢/g, /٣/g, /٤/g, /٥/g, /٦/g, /٧/g, /٨/g, /٩/g];
   let clean = String(str);
   for (let i = 0; i < 10; i++) {
     clean = clean.replace(persianNumbers[i], String(i)).replace(arabicNumbers[i], String(i));
@@ -71,102 +47,182 @@ export function convertPersianToEnglishNumbers(str: string): string {
   return clean;
 }
 
-// ۴. تبدیل میلادی به شمسی دقیق
+// ۲. نرمال‌سازی جامع شماره تلفن (SIP URI، فارسی، +98، 0098، موبایل، تلفن ثابت)
+export function normalizePhoneNumber(phone?: string | null): string {
+  if (!phone || typeof phone !== 'string') return '';
+
+  let raw = convertPersianToEnglishNumbers(phone).trim();
+  if (!raw) return '';
+
+  const lower = raw.toLowerCase();
+  if (NON_PHONE_VALUES.has(lower) || (raw.includes('{{') && raw.includes('}}'))) {
+    return '';
+  }
+
+  raw = raw.replace(/[<>]/g, '').split(';')[0].trim();
+  if (raw.includes('@')) {
+    raw = raw.split('@')[0];
+  }
+  if (/^(pjsip|sip|sips|tel)/i.test(raw) || raw.includes(':')) {
+    const parts = raw.split(/[:/]/).filter(Boolean);
+    raw = parts[parts.length - 1] || '';
+  }
+
+  const hasPlus = raw.trim().startsWith('+');
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+
+  if (digits.startsWith('0098') && digits.length >= 12) {
+    return '0' + digits.substring(4);
+  }
+  if (digits.startsWith('98') && digits.length >= 11) {
+    return '0' + digits.substring(2);
+  }
+  if (hasPlus) {
+    return '+' + digits;
+  }
+  if (digits.startsWith('00') && !digits.startsWith('0098')) {
+    return '+' + digits.substring(2);
+  }
+  if (digits.length === 10 && /^[1-9]/.test(digits)) {
+    return '0' + digits;
+  }
+
+  return digits;
+}
+
+// ۳. تشخیص معتبر بودن شماره برای ثبت در مخاطبین
+export function isValidContactPhone(rawOrNormalized?: string | null): boolean {
+  const normalized = normalizePhoneNumber(rawOrNormalized);
+  if (!normalized) return false;
+
+  const digitsOnly = normalized.replace(/\D/g, '');
+  return digitsOnly.length >= 8 && digitsOnly.length <= 15;
+}
+
+// ۴. استخراج ایمن شماره تلفن از ساختارهای تو در توی داگراه (بدون اشتباه گرفتن timestamp)
+export function extractPhoneFromPayload(obj: any): string {
+  if (!obj) return '';
+
+  if (typeof obj === 'string') {
+    const normalized = normalizePhoneNumber(obj);
+    if (/^0[1-9]\d{9}$/.test(normalized)) {
+      return normalized;
+    }
+    const iranMatch = convertPersianToEnglishNumbers(obj).match(/(?:\+98|0098|0)?9\d{9}/);
+    if (iranMatch) {
+      return normalizePhoneNumber(iranMatch[0]);
+    }
+    return '';
+  }
+
+  if (typeof obj === 'object') {
+    const priorityKeys = [
+      'from_number',
+      'caller_number',
+      'caller_id',
+      'from',
+      'phone_number',
+      'phone',
+      'phoneNumber',
+      'caller_phone',
+      'customer_phone',
+    ];
+
+    for (const k of priorityKeys) {
+      const val = obj[k];
+      if (typeof val === 'string' && isValidContactPhone(val)) {
+        return normalizePhoneNumber(val);
+      }
+      if (val && typeof val === 'object') {
+        const nested = extractPhoneFromPayload(val);
+        if (nested) return nested;
+      }
+    }
+
+    for (const val of Object.values(obj)) {
+      if (val && (typeof val === 'string' || typeof val === 'object')) {
+        const found = extractPhoneFromPayload(val);
+        if (found) return found;
+      }
+    }
+  }
+
+  return '';
+}
+
+// ۵. تبدیل میلادی به شمسی دقیق
 export function gregorianToJalali(gy: number, gm: number, gd: number): string {
   const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-  let jy = (gy <= 1600) ? 0 : 979;
-  gy -= (gy <= 1600) ? 621 : 1600;
-  const gy2 = (gm > 2) ? (gy + 1) : gy;
-  let days = (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) - 80 + gd + g_d_m[gm - 1];
+  let jy = gy <= 1600 ? 0 : 979;
+  gy -= gy <= 1600 ? 621 : 1600;
+  const gy2 = gm > 2 ? gy + 1 : gy;
+  let days =
+    365 * gy +
+    Math.floor((gy2 + 3) / 4) -
+    Math.floor((gy2 + 99) / 100) +
+    Math.floor((gy2 + 399) / 400) -
+    80 +
+    gd +
+    g_d_m[gm - 1];
   jy += 33 * Math.floor(days / 12053);
   days %= 12053;
   jy += 4 * Math.floor(days / 1461);
   days %= 1461;
   jy += Math.floor((days - 1) / 365);
   if (days > 0) days = (days - 1) % 365;
-  let jm = (days < 186) ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
-  let jd = 1 + ((days < 186) ? (days % 31) : ((days - 186) % 30));
-  
+  const jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
+  const jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
+
   const mm = jm < 10 ? `0${jm}` : `${jm}`;
   const dd = jd < 10 ? `0${jd}` : `${jd}`;
   return `${jy}/${mm}/${dd}`;
 }
 
-// export function ensureShamsiDate(dateInput: string): string {
-//   if (!dateInput) return '';
-//   let clean = convertPersianToEnglishNumbers(dateInput).trim().replace(/-/g, '/');
-  
-//   const miladiMatch = clean.match(/^(202\d)[\/\.](0?[1-9]|1[0-2])[\/\.](0?[1-9]|[12]\d|3[01])$/);
-//   if (miladiMatch) {
-//     const gy = parseInt(miladiMatch[1], 10);
-//     const gm = parseInt(miladiMatch[2], 10);
-//     const gd = parseInt(miladiMatch[3], 10);
-//     return gregorianToJalali(gy, gm, gd);
-//   }
-
-//   const shamsiMatch = clean.match(/^(13\d\d|14\d\d)[\/\.](0?[1-9]|1[0-2])[\/\.](0?[1-9]|[12]\d|3[01])$/);
-//   if (shamsiMatch) {
-//     const jy = shamsiMatch[1];
-//     const jm = shamsiMatch[2].padStart(2, '0');
-//     const jd = shamsiMatch[3].padStart(2, '0');
-//     return `${jy}/${jm}/${jd}`;
-//   }
-
-//   return clean;
-// }
-
-
-// تبدیل تاریخ‌های انسانی و بهم‌ریخته به فرمت استاندارد YYYY/MM/DD
 export function ensureShamsiDate(rawDate: any): string {
   if (!rawDate) return '';
   let text = String(rawDate).trim();
-
-  // ۱. تبدیل اعداد فارسی به انگلیسی
   text = text.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d).toString());
 
-  // ابزار تولید تاریخ شمسی برای امروز و روزهای آینده
   const getShamsiByOffset = (offsetDays: number) => {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
-    return new Intl.DateTimeFormat('fa-IR-u-nu-latn', { 
-      year: 'numeric', month: '2-digit', day: '2-digit' 
+    return new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
     }).format(d);
   };
 
-  // ۲. ترجمه کلمات محاوره‌ای و نسبی مشتری
   if (text.includes('امروز')) return getShamsiByOffset(0);
   if (text.includes('فردا') && !text.includes('پس')) return getShamsiByOffset(1);
   if (text.includes('پس فردا') || text.includes('پس‌فردا')) return getShamsiByOffset(2);
 
-  // ۳. اصلاح تاریخ‌هایی که برعکس نوشته شده‌اند (مثلا 30/07/1405)
   if (text.includes('/')) {
     const parts = text.split('/');
     if (parts.length === 3) {
-      // اگر فرمت DD/MM/YYYY بود
       if (parts[0].length <= 2 && parts[2].length === 4) {
         return `${parts[2]}/${parts[1].padStart(2, '0')}/${parts[0].padStart(2, '0')}`;
       }
-      // اگر فرمت YYYY/MM/DD بود اما ماه‌ها تک‌رقمی بودند
       if (parts[0].length === 4) {
         return `${parts[0]}/${parts[1].padStart(2, '0')}/${parts[2].padStart(2, '0')}`;
       }
     }
   }
 
-  // ۴. تبدیل تاریخ میلادی (YYYY-MM-DD) به شمسی
   if (text.includes('-')) {
     try {
       const d = new Date(text);
       if (!isNaN(d.getTime())) {
-        return new Intl.DateTimeFormat('fa-IR-u-nu-latn', { 
-          year: 'numeric', month: '2-digit', day: '2-digit' 
+        return new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
         }).format(d);
       }
-    } catch (e) {}
+    } catch {}
   }
 
-  // در نهایت اگر هیچکدام نبود (مثل اسم روز هفته)، همان را برمی‌گردانیم
-  // (هرچند در پرامپت داگراه باید تاکید کنید که فقط تاریخ دقیق بدهد)
   return text.replace(/-/g, '/');
 }
 
@@ -218,7 +274,7 @@ export function getTehranDateTime() {
 
     const tehranDateObj = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Tehran' }));
     dayIndex = tehranDateObj.getDay();
-  } catch (e) {
+  } catch {
     const TEHRAN_OFFSET_MS = (3 * 60 + 30) * 60 * 1000;
     const tehranNow = new Date(Date.now() + TEHRAN_OFFSET_MS);
     gy = tehranNow.getUTCFullYear();
@@ -243,14 +299,15 @@ export function getTehranDateTime() {
   const persianMonthName = monthNames[parseInt(jmStr, 10)] || '';
   const persianDayNum = String(parseInt(jdStr, 10));
 
-  return {
+return {
     today_date: shamsiDate,
     today_weekday: persianWeekday,
     today_month_name: persianMonthName,
     today_day_num: persianDayNum,
     today_year: jyStr,
+    today_date_text: `${persianWeekday} ${persianDayNum} ${persianMonthName} ${jyStr}`,
     current_time: timeStr,
-    current_time_text: conversationalTime
+    current_time_text: conversationalTime,
   };
 }
 
@@ -263,7 +320,7 @@ export function optimizePersianSearchQuery(query: string): string {
     'قیمت', 'قیمتش', 'چنده', 'چند هست', 'چند هس', 'مبلغ', 'هزینه',
     'موجود داری', 'موجود دارید', 'موجود دارین', 'موجوده', 'موجود هست',
     'داری', 'دارید', 'دارین', 'می‌خواستم بدونم', 'میخواستم بدونم',
-    'آیا', 'لطفا', 'بی زحمت', 'استعلام', 'سایت'
+    'آیا', 'لطفا', 'بی زحمت', 'استعلام', 'سایت',
   ];
   for (const word of stopWords) {
     clean = clean.replace(new RegExp(`\\b${word}\\b|${word}`, 'gi'), ' ');
@@ -275,8 +332,8 @@ export function isCatalogOrGeneralRequest(query: string): boolean {
   if (!query) return false;
   const q = query.trim().toLowerCase();
   const catalogKeywords = [
-    'لیست', 'منو', 'محصولات', 'محصولات سایت', 'اجناس', 'کالاها', 
-    'جدیدترین', 'آخرین محصولات', 'چی دارید', 'چی دارین', 'کاتالوگ', 'همه محصولات'
+    'لیست', 'منو', 'محصولات', 'محصولات سایت', 'اجناس', 'کالاها',
+    'جدیدترین', 'آخرین محصولات', 'چی دارید', 'چی دارین', 'کاتالوگ', 'همه محصولات',
   ];
   return catalogKeywords.some(keyword => q.includes(keyword)) || q === 'لیست_محصولات';
 }
@@ -288,13 +345,13 @@ export function isCatalogOrGeneralRequest(query: string): boolean {
 export async function setActiveCallInRedis(phoneNumber: string, assistantId: string, callId?: string) {
   try {
     const cleanPhone = normalizePhoneNumber(phoneNumber);
-    if (cleanPhone) {
+    if (cleanPhone && isValidContactPhone(cleanPhone)) {
       await redis.setex(`active_call:phone:${cleanPhone}`, 3600, String(assistantId));
     }
     if (callId) {
       await redis.setex(`active_call:id:${callId}`, 3600, String(assistantId));
     }
-    console.log(`📡 [REDIS STORED] اتصال شماره ${cleanPhone} به دستیار ${assistantId} در ردیس ثبت شد.`);
+    console.log(`📡 [REDIS STORED] اتصال تماس (${cleanPhone || callId || 'web'}) به دستیار ${assistantId} ثبت شد.`);
   } catch (err: any) {
     console.error('❌ [REDIS SET ERROR]:', err.message);
   }
@@ -317,16 +374,12 @@ export async function getAssistantIdFromRedis(phoneNumber?: string, callId?: str
   return null;
 }
 
-/**
- * 🎯 موتور کشف ۱۰۰٪ قطعی شناسه دستیار (بدون هیچ حدس، تقریب یا کد ۱۳)
- */
 export async function resolveAssistantIdStrictly(req: Request, cleanPhone?: string): Promise<string | null> {
   const body: any = req.body || {};
   const query: any = req.query || {};
   const params: any = req.params || {};
 
-  // اولویت ۱: مستقیماً از URL یا Query یا Body ارسالی داگراه
-  const candidateId = 
+  const candidateId =
     params.assistantId ||
     query.assistantId ||
     query.assistant_id ||
@@ -340,10 +393,9 @@ export async function resolveAssistantIdStrictly(req: Request, cleanPhone?: stri
     return String(candidateId).trim();
   }
 
-  // اولویت ۲: جستجو در Redis از روی call_id یا شماره تماس تماس‌گیرنده
   const callId = body?.call_id || (query.call_id as string);
   const phone = cleanPhone || (query.phone as string) || extractPhoneFromPayload(body);
-  
+
   const redisAssistantId = await getAssistantIdFromRedis(phone, callId);
   if (redisAssistantId) {
     return redisAssistantId;

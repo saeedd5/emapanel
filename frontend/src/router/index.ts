@@ -5,7 +5,7 @@ import { authGuard } from './guards';
 import LoginView from '@/views/LoginView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 import ReportsView from '@/views/ReportsView.vue';
-import AdminView from '@/views/AdminView.vue';
+import AdminView from '@/views/admin/AdminView.vue';
 import AssistantsView from '@/views/AssistantsView.vue';
 import PhoneNumbersView from '@/views/PhoneNumbersView.vue';
 import MarketplaceView from '@/views/MarketplaceView.vue';
@@ -14,6 +14,8 @@ import ContactsView from '@/views/ContactsView.vue';
 import BookingView from '@/views/BookingView.vue';
 import RestaurantView from '@/views/RestaurantView.vue'; // 👈 اضافه شد
 import AppLayout from '@/components/layout/AppLayout.vue';
+import TelegramView from '@/views/TelegramView.vue';
+
 // @ts-ignore
 import EmaChatApp from '@/app/home.vue';
 
@@ -41,6 +43,11 @@ const router = createRouter({
           path: '',
           name: 'dashboard',
           component: DashboardView
+        },
+        {
+          path: 'telegram',
+          name: 'telegram',
+          component: TelegramView
         },
         {
           path: 'reports',
@@ -88,11 +95,10 @@ const router = createRouter({
           component: AdminView,
           meta: { requiresAdmin: true }
         },
+        
         {
           path: '/support',
-          name: 'Support',
-          component: () => import('@/views/SupportView.vue'),
-          meta: { requiresAuth: true }
+          redirect: '/'
         }
       ]
     },

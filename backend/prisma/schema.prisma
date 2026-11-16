@@ -49,6 +49,8 @@ model User {
   id             String      @id @default(uuid())
   phoneNumber    String      @unique
   name           String?  
+  
+  ownerPhones    String[]    @default([]) 
   role           Role        @default(USER)
   isActive       Boolean     @default(true)
   minutesBalance Float       @default(150.0) // 👈 موجودی دقایق مکالمه با مقدار هدیه ۱۵۰ دقیقه
@@ -59,6 +61,12 @@ model User {
   contacts       Contact[]
   invoices       Invoice[]
   sipSubmissions SipSubmission[] 
+  supportChats   SupportChatSession[]
+
+  telegramChatId   String?  @unique
+  telegramUsername String?
+  telegramEnabled  Boolean  @default(true)
+
 }
 
 model AdminWhitelist {
@@ -94,6 +102,7 @@ model CallLog {
   startedAt      DateTime
   endedAt        DateTime?
   createdAt      DateTime    @default(now())
+  telegramSentAt   DateTime?
 
   @@index([startedAt])
   @@index([status])
@@ -125,6 +134,8 @@ model Assistant {
   invoices      Invoice[]
   menuItems     MenuItem[]
   orders        Order[]
+  contacts      Contact[]
+
 }
 
 model AssistantPlugin {
@@ -149,7 +160,10 @@ model Contact {
   id           String      @id @default(uuid())
   userId       String
   user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+
+  assistantId  String?
+  assistant    Assistant?  @relation(fields: [assistantId], references: [id], onDelete: Cascade)
+
   phoneNumber  String
   name         String?
   
@@ -169,7 +183,9 @@ model Contact {
   
   orders       Order[]
   
-  @@unique([userId, phoneNumber]) // 👈 برگشت به حالت اول
+  @@unique([assistantId, phoneNumber])
+  @@index([userId])
+  @@index([assistantId])
   @@index([phoneNumber])
 }
 
@@ -302,4 +318,36 @@ model Order {
   @@index([assistantId])
   @@index([contactId])
   @@index([createdAt])  // 👈 ایندکس زمان برای گزارش‌گیری سریع هوش مصنوعی (فروش در یک ماه گذشته)
+}
+
+
+
+model SupportChatSession {
+  id            String               @id @default(uuid())
+  sessionKey    String
+  userId        String
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String               @default("گفتگوی جدید")
+  pendingAction Json?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  messages      SupportChatMessage[]
+
+  @@unique([userId, sessionKey])
+  @@index([userId, updatedAt])
+  @@index([updatedAt])
+}
+
+model SupportChatMessage {
+  id            String             @id @default(uuid())
+  sessionId     String
+  session       SupportChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role          String
+  content       String
+  actionButtons Json?
+  timer         Json?
+  richWidget    Json?
+  createdAt     DateTime           @default(now())
+
+  @@index([sessionId, createdAt])
 }

@@ -1,3 +1,4 @@
+//emapanel/backend/src/modules/assistants/providers/woocommerce.provider.ts
 import { runDograhQuery, generateDeterministicUUID, escapeSqlString } from '../dograh.utils';
 
 export class WooCommerceProvider {

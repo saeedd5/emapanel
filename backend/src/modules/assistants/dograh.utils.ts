@@ -3,9 +3,8 @@ import crypto from 'crypto';
 import { execSync } from 'child_process';
 import axios from 'axios';
 import { ENV } from '../../config/env';
-
+export const DOGRAH_PG_CONTAINER = process.env.DOGRAH_PG_CONTAINER || 'dograh-postgres-1';
 // 🚩 نام دقیق کانتینر بر اساس docker ps سرور
-const DOGRAH_PG_CONTAINER = 'dograh_postgres_1';
 
 export const EMA_TOOLS_START_MARKER = '<!-- === EMA_AUTOMATED_TOOLS_START === -->';
 export const EMA_TOOLS_END_MARKER   = '<!-- === EMA_AUTOMATED_TOOLS_END === -->';

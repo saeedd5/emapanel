@@ -1,3 +1,4 @@
+<!-- frontend/src/components/support/AiSupportTab.vue: -->
 <script setup lang="ts">
 import { ref, onMounted, nextTick } from 'vue';
 import { 

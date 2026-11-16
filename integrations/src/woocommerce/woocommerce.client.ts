@@ -1,3 +1,4 @@
+//emapanel/backend/src/modules/integrations/woocommerce.client.ts
 import axios from 'axios';
 
 export interface WooConfig {

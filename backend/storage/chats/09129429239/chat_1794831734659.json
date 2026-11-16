@@ -1,0 +1,16 @@
+{
+  "sessionId": "chat_1794831734659",
+  "title": "گفتگوی جدید",
+  "phoneNumber": "09129429239",
+  "userId": "b904ef1a-524c-4001-855f-8ad1cdfaf1dc",
+  "createdAt": "2026-11-16T12:22:14.659Z",
+  "updatedAt": "2026-11-16T12:22:14.659Z",
+  "pendingAction": null,
+  "messages": [
+    {
+      "role": "assistant",
+      "content": "سلام دژاپنج بزرگ عزیز! خوش برگشتید 😊 چه کاری براتون انجام بدم؟",
+      "timestamp": "2026-11-16T12:22:14.659Z"
+    }
+  ]
+}

@@ -18,6 +18,7 @@ import restaurantRoutes from './modules/restaurant/restaurant.routes';
 import { errorHandler } from './middlewares/error.middleware';
 import supportRoutes from './modules/support/support.routes';
 import leadCallRoutes from './modules/lead-call/lead-call.routes';
+import telegramRoutes from './modules/telegram/telegram.routes';
 
 const app = express();
 
@@ -76,6 +77,7 @@ app.use('/api/v1/support', supportRoutes);
 app.use('/api/v1/assistant-plugins', integrationsRoutes);
 app.use('/api/v1/integrations', integrationsRoutes);
 app.use('/api/v1/lead-call', leadCallRoutes);
+app.use('/api/v1/telegram', telegramRoutes);
 
 app.use(errorHandler);
 

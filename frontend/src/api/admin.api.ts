@@ -1,3 +1,4 @@
+//emapanel/frontend/src/api/admin.api.ts
 import { apiClient } from './client';
 import type { ApiResponse, WhitelistItem, UsersData } from '@/types';
 

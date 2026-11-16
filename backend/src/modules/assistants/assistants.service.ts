@@ -7,7 +7,7 @@ import { getDograhHeaders, fetchDograhWorkflow } from './dograh.utils';
 import { DograhCompiler } from './dograh.compiler';
 import { execSync } from 'child_process';
 import { DograhDocumentService } from './dograh.document.service';
-
+export const DOGRAH_PG_CONTAINER = process.env.DOGRAH_PG_CONTAINER || 'dograh-postgres-1';
 export class AssistantsService {
   private compiler = new DograhCompiler();
   private documentService = new DograhDocumentService();
@@ -94,8 +94,7 @@ export class AssistantsService {
             } else {
               try {
                 const docInfoSql = `SELECT filename, file_size_bytes, retrieval_mode FROM knowledge_base_documents WHERE document_uuid = '${liveDocUuid}' LIMIT 1;`;
-                const docRaw = execSync(`docker exec -i dograh_postgres_1 psql -U postgres -d postgres -t -A -F"|"`, { input: docInfoSql, encoding: 'utf-8' }).trim();
-                if (docRaw) {
+                const docRaw = execSync(`docker exec -i ${DOGRAH_PG_CONTAINER} psql -U postgres -d postgres -t -A -F"|"`, { input: docInfoSql, encoding: 'utf-8' }).trim();                if (docRaw) {
                   const [dName, dSize, dMode] = docRaw.split('|');
                   await prisma.assistant.update({
                     where: { id: ast.id },
@@ -217,12 +216,52 @@ export class AssistantsService {
   /**
    * ۴. حذف دستیار
    */
+/**
+   * ۴. حذف دستیار (همراه با آرشیو ورک‌فلو، ابطال embed-token و حذف سند پایگاه دانش در داگراه)
+   */
   async deleteRequest(userId: string, id: string) {
     const request = await prisma.assistant.findUnique({ where: { id } });
     if (!request || request.userId !== userId) {
       throw new Error('دستیار یافت نشد یا دسترسی مجاز نیست.');
     }
 
+    const hasDograhConfig =
+      Boolean(ENV.DOGRAH_API_KEY) &&
+      ENV.DOGRAH_API_KEY !== 'your-dograh-secret-api-key-here' &&
+      Boolean(ENV.DOGRAH_API_URL);
+
+    // ۱. حذف سند پایگاه دانش از داگراه (در صورت وجود)
+    if (request.documentUuid) {
+      try {
+        if (hasDograhConfig) {
+          await axios
+            .delete(`${ENV.DOGRAH_API_URL}/api/v1/knowledge-base/documents/${request.documentUuid}`, getDograhHeaders())
+            .catch(() => {});
+        }
+        this.documentService.deleteDocumentFromDograh(request.documentUuid);
+      } catch (err: any) {
+        console.warn('⚠️ [DOGRAH DOC DELETE WARN]:', err.message);
+      }
+    }
+
+    // ۲. آرشیو کردن ورک‌فلو و حذف توکن ویجت در داگراه (در صورت اتصال)
+    if (request.dograhAgentId && hasDograhConfig) {
+      try {
+        await axios.put(
+          `${ENV.DOGRAH_API_URL}/api/v1/workflow/${request.dograhAgentId}/status`,
+          { status: 'archived' },
+          getDograhHeaders()
+        );
+        await axios
+          .delete(`${ENV.DOGRAH_API_URL}/api/v1/workflow/${request.dograhAgentId}/embed-token`, getDograhHeaders())
+          .catch(() => {});
+        console.log(`🗄️ [DOGRAH ARCHIVED] دستیار ${request.dograhAgentId} در داگراه آرشیو شد.`);
+      } catch (err: any) {
+        console.warn('⚠️ [DOGRAH ARCHIVE WARN]:', err.response?.data || err.message);
+      }
+    }
+
+    // ۳. حذف دستیار و داده‌های وابسته از دیتابیس پنل
     await prisma.assistant.delete({ where: { id } });
     return { message: 'دستیار با موفقیت حذف شد.' };
   }

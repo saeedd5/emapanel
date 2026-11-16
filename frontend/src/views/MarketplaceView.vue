@@ -30,6 +30,7 @@ const addonFilter = ref<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
 // وضعیت روشن/خاموش بودن افزونه‌ها
 const addonStates = ref<Record<string, boolean>>({
   contacts: true,
+  telegram: false,
   digikala: false,
   khanoumi: false,
   fidibo: false,

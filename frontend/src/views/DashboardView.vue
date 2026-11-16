@@ -9,6 +9,8 @@ import { apiClient } from '@/api/client';
 import { useAuthStore } from '@/stores/auth.store';
 import { useBillingStore } from '@/stores/billing.store';
 import Skeleton from '@/components/common/Skeleton.vue';
+import DashboardChatBox from '@/components/dashboard/DashboardChatBox.vue';
+
 
 interface DashboardStats {
   totalCalls: number;
@@ -36,6 +38,7 @@ const stats = ref<DashboardStats>({
 const assistantsList = ref<any[]>([]);
 const assistantCount = ref<number>(0);
 const minutesBalance = ref<number>(150);
+const SHOW_MINUTE_QUOTA_UI = false;
 
 const isPartnerModalOpen = ref<boolean>(false);
 const isPartnerSubmitting = ref<boolean>(false);
@@ -69,6 +72,7 @@ const activeAssistantAddons = computed(() => {
     fidibo: { name: 'کتابخانه فیدیبو', image: '/img/fidibo.webp' },
     woocommerce: { name: 'فروشگاه ووکامرس', image: '/img/woo.png' },
     booking: { name: 'نوبت‌دهی هوشمند', image: '/img/booking.png' },
+    telegram: { name: 'ربات تلگرام', image: '/img/logo-512.png' },
     restaurant: { name: 'منو و سفارش رستوران', image: '/img/restaurant.png' }
   };
 
@@ -121,12 +125,12 @@ const fetchDashboardData = async () => {
 };
 
 onMounted(async () => {
-  try {
-    await apiClient.post('/api/v1/telephony/sync');
-  } catch (e) {}
   await fetchDashboardData();
+  apiClient
+    .post('/api/v1/telephony/sync')
+    .then(() => fetchDashboardData())
+    .catch(() => {});
 });
-
 const handleManualSync = async () => {
   isSyncing.value = true;
   try {
@@ -180,6 +184,14 @@ const closePartnerModal = () => {
 <template>
   <div class="flex flex-col gap-6 text-right pb-8">
     
+
+
+
+
+
+    <DashboardChatBox />
+
+
     <!-- هدر داشبورد -->
     <div class="flex items-center justify-between px-1">
       <div>
@@ -197,55 +209,50 @@ const closePartnerModal = () => {
     </div>
 
     <!-- 🌟 ردیف ۳ کارت کلیدی اصلی (متوازن در گرید ۳ ستونه) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-      
-      <!-- ۱. شارژ مکالمه -->
-      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-500 dark:text-slate-400">باقیمانده شارژ مکالمه</span>
-          <div class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-            <BatteryCharging class="w-4 h-4" />
-          </div>
-        </div>
-        <div v-if="isLoading" class="my-2"><Skeleton width="100px" height="24px" /></div>
-        <div v-else class="my-1">
-          <div class="flex items-baseline gap-1.5">
-            <span class="text-2xl font-black text-slate-800 dark:text-white">{{ minutesBalance }}</span>
-            <span class="text-xs font-bold text-slate-400">دقیقه</span>
-          </div>
-          <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
-            <div class="h-full bg-gradient-to-r from-amber-400 to-amber-500 rounded-full transition-all duration-500" :style="{ width: `${quotaPercentage}%` }"></div>
-          </div>
-        </div>
-        <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60">
-          <span class="text-slate-400">از ۱۵۰ دقیقه اولیه</span>
-          <router-link to="/tools" class="text-brand font-bold hover:underline">خرید شارژ +</router-link>
-        </div>
-      </div>
+<!-- ۱. گزارش مصرف مکالمات (یا شارژ در صورت فعال بودن SHOW_MINUTE_QUOTA_UI) -->
+   <div v-if="SHOW_MINUTE_QUOTA_UI" class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
+     <div class="flex items-center justify-between">
+       <span class="text-xs font-bold text-slate-500 dark:text-slate-400">باقیمانده شارژ مکالمه</span>
+       <div class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+         <BatteryCharging class="w-4 h-4" />
+       </div>
+     </div>
+     <div v-if="isLoading" class="my-2"><Skeleton width="100px" height="24px" /></div>
+     <div v-else class="my-1">
+       <div class="flex items-baseline gap-1.5">
+         <span class="text-2xl font-black text-slate-800 dark:text-white">{{ minutesBalance }}</span>
+         <span class="text-xs font-bold text-slate-400">دقیقه</span>
+       </div>
+       <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+         <div class="h-full bg-gradient-to-r from-amber-400 to-amber-500 rounded-full transition-all duration-500" :style="{ width: `${quotaPercentage}%` }"></div>
+       </div>
+     </div>
+     <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60">
+       <span class="text-slate-400">از ۱۵۰ دقیقه اولیه</span>
+       <router-link to="/tools" class="text-brand font-bold hover:underline">خرید شارژ +</router-link>
+     </div>
+   </div>
 
-      <!-- ۲. کل تماس‌ها -->
-      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-500 dark:text-slate-400">کل تماس‌های دریافتی</span>
-          <div class="w-9 h-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center"><PhoneCall class="w-4 h-4" /></div>
-        </div>
-        <div v-if="isLoading" class="my-2"><Skeleton width="80px" height="24px" /></div>
-        <div v-else class="my-1 flex items-baseline gap-1.5"><span class="text-2xl font-black text-slate-800 dark:text-white">{{ stats.totalCalls }}</span><span class="text-xs font-bold text-slate-400">تماس</span></div>
-        <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60"><span class="text-slate-400">تماس‌های امروز:</span><span class="px-2 py-0.5 rounded-md bg-brand/10 text-brand font-bold">{{ stats.todayCalls }} تماس</span></div>
-      </div>
-
-      <!-- ۳. نرخ پاسخ‌دهی -->
-      <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-500 dark:text-slate-400">نرخ مکالمات موفق</span>
-          <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center"><CheckCircle2 class="w-4 h-4" /></div>
-        </div>
-        <div v-if="isLoading" class="my-2"><Skeleton width="70px" height="24px" /></div>
-        <div v-else class="my-1 flex items-baseline gap-1.5"><span class="text-2xl font-black text-slate-800 dark:text-white">{{ stats.successRate }}</span><span class="text-xs font-bold text-emerald-500">پاسخ‌دهی</span></div>
-        <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60"><span class="text-slate-400">موفق:</span><span class="font-bold text-emerald-600 dark:text-emerald-400">{{ stats.successfulCalls }} مکالمه</span></div>
-      </div>
-
-    </div>
+   <div v-else class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-3 min-h-[160px]">
+     <div class="flex items-center justify-between">
+       <span class="text-xs font-bold text-slate-500 dark:text-slate-400">مجموع مکالمات ثبت‌شده</span>
+       <div class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+         <BatteryCharging class="w-4 h-4" />
+       </div>
+     </div>
+     <div v-if="isLoading" class="my-2"><Skeleton width="100px" height="24px" /></div>
+     <div v-else class="my-1">
+       <div class="flex items-baseline gap-1.5">
+         <span class="text-2xl font-black text-slate-800 dark:text-white">{{ stats.totalDurationMinutes }}</span>
+         <span class="text-xs font-bold text-slate-400">دقیقه</span>
+       </div>
+       <p class="text-[10px] text-slate-400 mt-1.5">گزارش مجموع زمان مکالمات (بدون محدودیت دقیقه)</p>
+     </div>
+     <div class="flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800/60">
+       <span class="text-slate-400">مصرف گزارشی</span>
+       <router-link to="/reports" class="text-brand font-bold hover:underline">مشاهده گزارشات ←</router-link>
+     </div>
+   </div>
 
     <!-- 🤖 🌟 باکس اختصاصی: دستیار صوتی و افزونه‌های متصل (با نام و عکس) -->
     <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col gap-4">

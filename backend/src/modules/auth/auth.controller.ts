@@ -1,4 +1,4 @@
-//emapanel/backend/src/modules/auth/auth.controller.ts
+// emapanel/backend/src/modules/auth/auth.controller.ts
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
@@ -7,6 +7,7 @@ const authService = new AuthService();
 
 const sendOtpSchema = z.object({
   phoneNumber: z.string().regex(/^09[0-9]{9}$/, 'شماره موبایل نامعتبر است (الگوی صحیح: 09xxxxxxxxx)'),
+  channel: z.enum(['sms', 'voice']).optional().default('sms'),
 });
 
 const verifyOtpSchema = z.object({
@@ -18,7 +19,7 @@ export class AuthController {
   async sendOtp(req: Request, res: Response, next: NextFunction) {
     try {
       const validated = sendOtpSchema.parse(req.body);
-      const result = await authService.requestOtp(validated.phoneNumber);
+      const result = await authService.requestOtp(validated.phoneNumber, validated.channel);
       return res.status(200).json({ success: true, ...result });
     } catch (error: any) {
       next(error);
@@ -43,13 +44,6 @@ export class AuthController {
     }
   }
 
-
-
-
-
-
-
-  // 🌟 ۱. متد خواندن پروفایل و دیتای تماس‌ها (حل خطای ۴۰۴ موقع رفرش)
   async getProfile(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.userId;
@@ -60,7 +54,6 @@ export class AuthController {
     }
   }
 
-  // 🌟 ۲. متد ذخیره و ویرایش نام پروفایل
   async updateProfile(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.userId;
@@ -70,9 +63,6 @@ export class AuthController {
       next(error);
     }
   }
-
-
-
 
   async logout(req: Request, res: Response, next: NextFunction) {
     try {
@@ -85,16 +75,4 @@ export class AuthController {
       next(error);
     }
   }
-
-
-
-
-
-
-
-
 }
-
-
-
-
